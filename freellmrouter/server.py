@@ -1004,6 +1004,23 @@ async function applyAgentConfig(id) {
   renderAgents();
 }
 
+async function removeAgentConfig(id) {
+  const st = agentStatusMap[id] || {};
+  try {
+    const res = await fetch('/api/agents/remove', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ id })
+    });
+    const data = await res.json();
+    if (data.ok) {
+      agentStatusMap[id] = { ...st, exists: false };
+      agentOpenDetails[id] = false;
+    }
+  } catch (e) {}
+  renderAgents();
+}
+
 function renderAgents() {
   const q = (document.getElementById('agent-search').value || '').toLowerCase();
   const list = AGENTS.filter(a => a.name.toLowerCase().includes(q) || a.desc.toLowerCase().includes(q) || a.tag.toLowerCase().includes(q));
@@ -1029,15 +1046,19 @@ function renderAgents() {
     const cliCmd = st.cli_cmd || `python -m freellmrouter connect ${a.id} --apply --url ${location.origin}`;
     const cfgPath = st.config_path || `~/.${a.id}/config.json`;
     const docsUrl = st.docs_url || 'https://github.com/parjapatuishant-lgtm/freellmrouter';
+    const rmBtn = isSaved
+      ? `<button class="btn-sec" style="padding:5px 10px;font-size:0.78rem;color:#b91c1c" onclick="removeAgentConfig('${a.id}')">Disconnect</button>`
+      : '';
     const detailsHtml = isOpen ? `
       <div style="margin-top:8px;padding:12px;border-radius:10px;background:#f8fafc;border:1px solid var(--border);display:flex;flex-direction:column;gap:8px;font-size:0.79rem">
         <strong style="color:var(--text);font-size:0.83rem">Setup details</strong>
         <span style="color:var(--muted);line-height:1.4">Connect coding tools to one free-model gateway with generated, backup-safe configuration.</span>
         <div class="mono-muted" style="font-size:0.74rem;word-break:break-all;color:#334155">${cfgPath}</div>
         <pre style="margin:0;padding:8px 10px;background:#ffffff;border:1px solid var(--border);border-radius:8px;font-size:0.74rem;white-space:pre-wrap;word-break:break-all;color:#0f172a">${cliCmd}</pre>
-        <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-top:2px">
+        <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:2px">
           <button class="btn-sec" style="padding:5px 12px;font-size:0.78rem;font-weight:600" onclick="applyAgentConfig('${a.id}')">Apply</button>
           <button class="btn-sec" style="padding:5px 10px;font-size:0.78rem" onclick="openAgentModal('${a.id}')">Commands</button>
+          ${rmBtn}
           <a href="${docsUrl}" target="_blank" rel="noopener" style="color:var(--muted);text-decoration:underline;font-size:0.76rem;margin-left:auto">${a.name} · Documentation ↗</a>
         </div>
       </div>
@@ -1686,6 +1707,13 @@ def make_handler(router: SmartRouter):
                 gw_key = router.vault.get_key("__gateway__") or "freellmrouter"
                 res = apply_agent_config(aid, gateway_url=gw_url, api_key=gw_key)
                 self._send_json(200, res)
+            elif self.path == "/api/agents/remove":
+                from .agent_setup import remove_agent_config
+                aid = str(req_json.get("id", "")).strip().lower()
+                if not aid:
+                    self._send_json(400, {"error": {"message": "Missing agent id"}})
+                    return
+                self._send_json(200, remove_agent_config(aid))
             elif self.path == "/v1/chat/completions":
                 if not self._check_gateway_auth():
                     return

@@ -155,17 +155,23 @@ class TestFreeLLMRouter(unittest.TestCase):
     def test_agent_setup_backup_safe_all_23(self):
         import os
         from unittest.mock import patch
-        from freellmrouter.agent_setup import AGENT_DOCS, apply_agent_config
+        from freellmrouter.agent_setup import AGENT_DOCS, apply_agent_config, get_agent_setup_info, remove_agent_config
         self.assertEqual(len(AGENT_DOCS), 23)
         with tempfile.TemporaryDirectory() as tmp:
             with patch.dict(os.environ, {"HOME": tmp, "USERPROFILE": tmp}):
                 for aid in AGENT_DOCS:
+                    st0 = get_agent_setup_info(aid, gateway_url="http://127.0.0.1:8080")
+                    self.assertFalse(st0["exists"])
                     r1 = apply_agent_config(aid, gateway_url="http://127.0.0.1:8080", api_key="freellmrouter")
                     self.assertTrue(r1["ok"])
                     self.assertTrue(Path(r1["config_path"]).exists())
+                    st1 = get_agent_setup_info(aid, gateway_url="http://127.0.0.1:8080")
+                    self.assertTrue(st1["exists"])
                     r2 = apply_agent_config(aid, gateway_url="http://127.0.0.1:9090", api_key="sk-flr-test")
                     self.assertTrue(r2["ok"])
                     self.assertTrue(Path(r2["backup_path"]).exists())
+                    rm = remove_agent_config(aid)
+                    self.assertTrue(rm["ok"])
 
 
 if __name__ == "__main__":

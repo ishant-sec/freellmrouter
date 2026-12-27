@@ -292,6 +292,38 @@ def apply_agent_config(
     }
 
 
+def _is_configured_for_router(path: Path, root_url: str) -> bool:
+    if not path.exists():
+        return False
+    try:
+        txt = path.read_text(encoding="utf-8", errors="ignore").lower()
+        root = root_url.rstrip("/").lower()
+        return ("freellmrouter" in txt) or ("sk-flr-" in txt) or (bool(root) and root in txt)
+    except Exception:
+        return False
+
+
+def remove_agent_config(agent_id: str) -> Dict[str, Any]:
+    """Disconnect an agent by restoring its latest backup or removing the generated config."""
+    aid = agent_id.strip().lower()
+    path = get_agent_config_path(aid)
+    restored_from = ""
+    backups = sorted(path.parent.glob(f"{path.name}.bak.*")) if path.parent.exists() else []
+    if backups:
+        latest = backups[-1]
+        shutil.move(str(latest), str(path))
+        restored_from = str(latest)
+    elif path.exists():
+        path.unlink()
+    return {
+        "ok": True,
+        "agent_id": aid,
+        "config_path": str(path),
+        "restored_from": restored_from,
+        "exists": False,
+    }
+
+
 def get_agent_setup_info(agent_id: str, gateway_url: str = "http://127.0.0.1:8080") -> Dict[str, Any]:
     aid = agent_id.strip().lower()
     root_url = gateway_url.rstrip("/")
@@ -301,7 +333,7 @@ def get_agent_setup_info(agent_id: str, gateway_url: str = "http://127.0.0.1:808
     return {
         "agent_id": aid,
         "config_path": str(path),
-        "exists": path.exists(),
+        "exists": _is_configured_for_router(path, root_url),
         "cli_cmd": f"python -m freellmrouter connect {aid} --apply --url {root_url}",
         "docs_url": AGENT_DOCS.get(aid, "https://github.com/parjapatuishant-lgtm/freellmrouter"),
     }
