@@ -1240,22 +1240,63 @@ async function sendChat() {
   if (sys) messages.push({ role:'system', content:sys });
   messages.push(...sess.messages.filter(m => m.role === 'user' || m.role === 'assistant').map(m => ({ role:m.role, content:m.content })));
 
-  const res = await fetch('/v1/chat/completions', {
-    method:'POST',
-    headers:{'Content-Type':'application/json'},
-    body:JSON.stringify({
-      model: document.getElementById('play-model').value,
-      messages,
-      temperature: parseFloat(document.getElementById('play-temp').value || '0.7'),
-      max_tokens: parseInt(document.getElementById('play-max').value || '1024', 10)
-    })
-  });
-  const data = await res.json();
-  const reply = data.choices?.[0]?.message?.content || data.error?.message || JSON.stringify(data);
-  const meta = data.x_router
-    ? `✦ ${data.x_router.model} &middot; ${data.x_router.latency_ms} ms` + (data.x_router.failover_used ? ' &middot; failover' : '')
-    : '⚠ Error';
-  sess.messages.push({ role:'assistant', content:String(reply), meta });
+  const t0 = performance.now();
+  const msgObj = { role:'assistant', content:'', meta:'✦ streaming...' };
+  sess.messages.push(msgObj);
+  renderActiveChat();
+
+  try {
+    const res = await fetch('/v1/chat/completions', {
+      method:'POST',
+      headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({
+        model: document.getElementById('play-model').value,
+        messages,
+        stream: true,
+        temperature: parseFloat(document.getElementById('play-temp').value || '0.7'),
+        max_tokens: parseInt(document.getElementById('play-max').value || '1024', 10)
+      })
+    });
+    const ct = res.headers.get('content-type') || '';
+    if (ct.includes('text/event-stream') && res.body) {
+      const reader = res.body.getReader();
+      const dec = new TextDecoder();
+      let buf = '';
+      let usedModel = document.getElementById('play-model').value;
+      while (true) {
+        const { value, done } = await reader.read();
+        if (done) break;
+        buf += dec.decode(value, { stream: true });
+        const lines = buf.split('\n');
+        buf = lines.pop() || '';
+        for (const line of lines) {
+          const trimmed = line.trim();
+          if (!trimmed.startsWith('data:')) continue;
+          const payload = trimmed.slice(5).trim();
+          if (!payload || payload === '[DONE]') continue;
+          try {
+            const j = JSON.parse(payload);
+            if (j.error?.message) { msgObj.content = j.error.message; msgObj.meta = '⚠ Error'; }
+            if (j.model) usedModel = j.model;
+            const delta = j.choices?.[0]?.delta?.content;
+            if (delta) { msgObj.content += delta; }
+          } catch (e) {}
+        }
+        renderActiveChat();
+      }
+      const ms = Math.round(performance.now() - t0);
+      if (!msgObj.meta.startsWith('⚠')) msgObj.meta = `✦ ${usedModel} &middot; ${ms} ms &middot; stream`;
+    } else {
+      const data = await res.json();
+      msgObj.content = String(data.choices?.[0]?.message?.content || data.error?.message || JSON.stringify(data));
+      msgObj.meta = data.x_router
+        ? `✦ ${data.x_router.model} &middot; ${data.x_router.latency_ms} ms` + (data.x_router.failover_used ? ' &middot; failover' : '')
+        : '⚠ Error';
+    }
+  } catch (e) {
+    msgObj.content = String(e);
+    msgObj.meta = '⚠ Error';
+  }
   saveChats();
   renderActiveChat();
   refresh();
@@ -1514,10 +1555,20 @@ def make_handler(router: SmartRouter):
                     ua = (self.headers.get("User-Agent") or "").lower()
                     agent_hdr = "Python SDK" if "python" in ua else ("cURL" if "curl" in ua else "Playground / API")
                 req_json.setdefault("_agent", agent_hdr)
-                status, resp_json = router.route_chat(req_json)
-                if req_json.get("stream") and 200 <= status < 300:
-                    self._send_sse(resp_json)
+                if req_json.get("stream"):
+                    self.send_response(200)
+                    self.send_header("Content-Type", "text/event-stream")
+                    self.send_header("Cache-Control", "no-cache")
+                    self._send_cors()
+                    self.end_headers()
+                    for chunk in router.route_chat_stream(req_json):
+                        try:
+                            self.wfile.write(chunk)
+                            self.wfile.flush()
+                        except BrokenPipeError:
+                            break
                 else:
+                    status, resp_json = router.route_chat(req_json)
                     self._send_json(status, resp_json)
             elif self.path == "/v1/messages":
                 oa_req = anthropic_to_openai(req_json)

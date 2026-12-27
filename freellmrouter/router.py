@@ -43,6 +43,13 @@ def default_http_caller(url: str, headers: Dict[str, str], payload: dict, timeou
         return exc.code, parsed
 
 
+def default_stream_caller(url: str, headers: Dict[str, str], payload: dict, timeout: float = 60.0):
+    body = json.dumps(payload).encode("utf-8")
+    req = urllib.request.Request(url, data=body, headers=headers, method="POST")
+    resp = urllib.request.urlopen(req, timeout=timeout)
+    return resp
+
+
 class SmartRouter:
     """Routes OpenAI-compatible /v1/chat/completions requests with automatic failover."""
 
@@ -50,10 +57,12 @@ class SmartRouter:
         self,
         vault: Optional[KeyVault] = None,
         http_caller: Callable[[str, Dict[str, str], dict, float], Tuple[int, dict]] = default_http_caller,
+        stream_caller: Callable[[str, Dict[str, str], dict, float], Any] = default_stream_caller,
         cooldown_seconds: float = 45.0,
     ):
         self.vault = vault or KeyVault()
         self.http_caller = http_caller
+        self.stream_caller = stream_caller
         self.cooldown_seconds = cooldown_seconds
         self.stats: Dict[str, ProviderStats] = {pid: ProviderStats() for pid in PROVIDERS}
         self.custom_providers: Dict[str, ProviderConfig] = {}
@@ -316,6 +325,77 @@ class SmartRouter:
                 "type": "all_providers_failed",
             }
         }
+
+    def route_chat_stream(self, request_body: dict):
+        """Yield SSE chunks token-by-token from the first healthy upstream provider."""
+        self.total_requests += 1
+        requested_model = str(request_body.get("model") or "auto")
+        candidates = self._candidate_chain(requested_model)
+        if not candidates:
+            err = {"error": {"message": "No LLM providers configured.", "type": "no_providers_configured"}}
+            yield f"data: {json.dumps(err)}\n\ndata: [DONE]\n\n".encode("utf-8")
+            return
+
+        errors: List[str] = []
+        skip_providers = set()
+        attempt = 0
+        for provider, model_name in candidates:
+            if provider.id in skip_providers:
+                continue
+            keys = self.vault.get_keys(provider.id, provider.env_var) or ["ollama"]
+            for key_idx, api_key in enumerate(keys):
+                if attempt > 0:
+                    self.total_failovers += 1
+                attempt += 1
+                st = self.stats[provider.id]
+                st.requests += 1
+                headers = {
+                    "Content-Type": "application/json",
+                    "Authorization": f"Bearer {api_key}",
+                    "User-Agent": "FreeLLMRouter/1.3",
+                }
+                agent_name = str(request_body.get("_agent") or "API / Playground")
+                forward_body = {k: v for k, v in request_body.items() if k != "_agent"}
+                forward_body["model"] = model_name
+                forward_body["stream"] = True
+                url = f"{provider.base_url.rstrip('/')}/chat/completions"
+                t0 = time.perf_counter()
+                try:
+                    resp = self.stream_caller(url, headers, forward_body, 60.0)
+                    st.successes += 1
+                    st.last_error = ""
+                    saw_done = False
+                    for raw_line in resp:
+                        line = raw_line if isinstance(raw_line, bytes) else str(raw_line).encode("utf-8")
+                        if b"[DONE]" in line:
+                            saw_done = True
+                        yield line if line.endswith(b"\n") else (line + b"\n")
+                    elapsed_ms = (time.perf_counter() - t0) * 1000.0
+                    st.avg_latency_ms = elapsed_ms if st.avg_latency_ms == 0 else (st.avg_latency_ms * 0.7 + elapsed_ms * 0.3)
+                    self.request_log.append({
+                        "ts": round(time.time(), 2),
+                        "provider": provider.id,
+                        "model": model_name,
+                        "agent": agent_name,
+                        "latency_ms": round(elapsed_ms, 1),
+                        "tokens": 0,
+                        "ok": True,
+                    })
+                    if len(self.request_log) > 100:
+                        self.request_log = self.request_log[-100:]
+                    if not saw_done:
+                        yield b"data: [DONE]\n\n"
+                    return
+                except Exception as exc:
+                    st.failures += 1
+                    st.last_error = str(exc)
+                    errors.append(f"{provider.id}[k{key_idx}]/{model_name}: {exc}")
+                    if key_idx == len(keys) - 1:
+                        skip_providers.add(provider.id)
+                        st.cooldown_until = time.time() + self.cooldown_seconds
+
+        err = {"error": {"message": "All configured providers failed: " + " | ".join(errors), "type": "all_providers_failed"}}
+        yield f"data: {json.dumps(err)}\n\ndata: [DONE]\n\n".encode("utf-8")
 
     def list_models(self) -> dict:
         now = time.time()

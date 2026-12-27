@@ -111,6 +111,29 @@ class TestFreeLLMRouter(unittest.TestCase):
             self.assertEqual(router.stats["groq"].total_tokens, 12)
             self.assertEqual(len(seen_auth), 2)
 
+    def test_streaming_sse_failover(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            v = KeyVault(path=Path(tmp) / "vault.json", passphrase="test")
+            v.set_key("groq", "gsk_bad")
+            v.set_key("cerebras", "csk_ok")
+
+            def fake_stream(url, headers, payload, timeout):
+                if "groq.com" in url:
+                    raise RuntimeError("Upstream down")
+                return [
+                    b'data: {"choices":[{"delta":{"content":"Hello "}}]}\n\n',
+                    b'data: {"choices":[{"delta":{"content":"World"}}]}\n\n',
+                    b'data: [DONE]\n\n',
+                ]
+
+            router = SmartRouter(vault=v, stream_caller=fake_stream)
+            chunks = list(router.route_chat_stream({"model": "auto", "messages": [{"role": "user", "content": "hi"}], "stream": True}))
+            joined = b"".join(chunks).decode("utf-8")
+            self.assertIn("Hello ", joined)
+            self.assertIn("World", joined)
+            self.assertIn("[DONE]", joined)
+            self.assertEqual(router.stats["cerebras"].successes, 1)
+
 
 if __name__ == "__main__":
     unittest.main()
