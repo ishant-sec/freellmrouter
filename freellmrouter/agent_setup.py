@@ -53,7 +53,7 @@ AGENT_CLI_INFO: Dict[str, Dict[str, Any]] = {
     "hermes": {"bin": "hermes", "install_cmd": "https://github.com/NousResearch/hermes-agent", "args": []},
     "reasonix": {"bin": "reasonix", "install_cmd": "", "args": []},
     "zcode": {"bin": "zcode", "install_cmd": "", "args": []},
-    "zero": {"bin": "zero", "install_cmd": "", "args": []},
+    "zero": {"bin": "zero", "install_cmd": "npm install -g @twigpine/zero", "args": ["npm", "install", "-g", "@twigpine/zero"]},
 }
 
 
@@ -79,7 +79,7 @@ def get_agent_config_path(agent_id: str) -> Path:
         "pi": home / ".pi" / "agent" / "models.json",
         "reasonix": home / ".reasonix" / "config.json",
         "zcode": home / ".zcode" / "providers.json",
-        "zero": home / ".zero" / "config.json",
+        "zero": (Path(os.environ.get("APPDATA", str(home / "AppData" / "Roaming"))) / "zero" / "config.json") if os.name == "nt" else (home / ".config" / "zero" / "config.json"),
         "dyad": home / ".dyad" / "providers.json",
         "cursor": home / ".cursor" / "freellmrouter.json",
         "generic": home / ".freellmrouter" / "client.env",
