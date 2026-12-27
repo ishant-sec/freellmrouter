@@ -150,6 +150,7 @@ DASHBOARD_HTML = """<!DOCTYPE html>
     </nav>
   </div>
   <div class="top-right">
+    <button class="icon-btn" id="sync-btn" onclick="toggleAutoSync()">● Auto-sync: ON</button>
     <button class="kbd-btn" onclick="openPalette()">🔍 Ctrl K</button>
     <button class="icon-btn" id="copy-url-btn" onclick="copyText(location.origin + '/v1', this)">/v1 URL</button>
     <button class="icon-btn" id="theme-btn" onclick="toggleTheme()">🌙 Dark</button>
@@ -204,12 +205,48 @@ DASHBOARD_HTML = """<!DOCTYPE html>
     <div class="card">
       <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:12px">
         <div>
-          <strong style="font-size:0.95rem">Fallback chains &amp; available models</strong>
-          <p style="font-size:0.82rem;color:var(--muted)">Callable via <code style="font-family:monospace">auto</code> or exact <code style="font-family:monospace">provider/model</code> in <code style="font-family:monospace">/v1/chat/completions</code></p>
+          <strong style="font-size:0.95rem">Fallback chains</strong>
+          <p style="font-size:0.82rem;color:var(--muted)">Named chains, each callable as <code style="font-family:monospace">auto:default</code> in <code style="font-family:monospace">/v1/models</code>.</p>
         </div>
-        <input type="text" id="model-search" placeholder="Filter models..." oninput="renderModelsList()" style="width:220px" />
+        <span class="badge-count" id="chain-count">110 models</span>
       </div>
-      <div id="models-list"></div>
+
+      <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px;padding:10px 14px;background:var(--surf2);border:1px solid var(--border);border-radius:10px;margin-bottom:12px">
+        <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+          <strong>Default</strong>
+          <code style="font-family:monospace;font-size:0.8rem;background:var(--surf3);padding:2px 7px;border-radius:6px">auto:default</code>
+          <span style="font-size:0.8rem;color:var(--ok);font-weight:600">✓ Active</span>
+        </div>
+        <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+          <button class="btn-sec" id="flt-vision" onclick="toggleModFilter('vision', this)">Vision</button>
+          <button class="btn-sec" id="flt-tools" onclick="toggleModFilter('tools', this)">Tools</button>
+          <select id="flt-ctx" onchange="renderModelsList()" style="padding:5px 9px;font-size:0.8rem">
+            <option value="0">Any context</option>
+            <option value="32">32K+</option>
+            <option value="128">128K+</option>
+            <option value="1000">1M+</option>
+          </select>
+          <input type="text" id="model-search" placeholder="Filter models..." oninput="renderModelsList()" style="width:180px;padding:6px 10px" />
+        </div>
+      </div>
+
+      <div style="overflow-x:auto">
+        <table style="width:100%;border-collapse:collapse;font-size:0.83rem">
+          <thead>
+            <tr style="text-align:left;color:var(--muted);border-bottom:1px solid var(--border)">
+              <th style="padding:8px 6px">#</th>
+              <th style="padding:8px 6px">Model</th>
+              <th style="padding:8px 6px">Reliability</th>
+              <th style="padding:8px 6px">Speed</th>
+              <th style="padding:8px 6px">Intelligence</th>
+              <th style="padding:8px 6px">Score</th>
+              <th style="padding:8px 6px;text-align:right">Action</th>
+            </tr>
+          </thead>
+          <tbody id="models-list"></tbody>
+        </table>
+      </div>
+      <div id="hidden-providers" style="margin-top:14px;padding-top:10px;border-top:1px solid var(--border);font-size:0.78rem;color:var(--muted);line-height:1.6"></div>
     </div>
   </section>
 
@@ -621,24 +658,65 @@ async function refresh() {
   } catch (e) { console.error(e); }
 }
 
+let modVision = false;
+let modTools = false;
+let autoSync = true;
+
+function toggleAutoSync() {
+  autoSync = !autoSync;
+  const btn = document.getElementById('sync-btn');
+  if (btn) btn.textContent = autoSync ? '● Auto-sync: ON' : '○ Auto-sync: OFF';
+}
+
+function toggleModFilter(kind, btn) {
+  if (kind === 'vision') modVision = !modVision;
+  if (kind === 'tools') modTools = !modTools;
+  btn.style.background = (kind === 'vision' ? modVision : modTools) ? 'var(--accent)' : 'var(--surf)';
+  btn.style.color = (kind === 'vision' ? modVision : modTools) ? 'var(--accent-fg)' : 'var(--text)';
+  renderModelsList();
+}
+
 function renderModelsList() {
   if (!lastHealth) return;
   const q = (document.getElementById('model-search').value || '').toLowerCase();
-  const rows = (lastHealth._models || []).filter(m => m.id.toLowerCase().includes(q));
-  document.getElementById('models-list').innerHTML = rows.map(m => `
-    <div class="key-row">
-      <div style="display:flex;align-items:center;gap:10px;min-width:0">
-        <span class="dot-ok"></span>
-        <span style="font-family:monospace;font-size:0.86rem;font-weight:600;overflow:hidden;text-overflow:ellipsis">${m.id}</span>
-        <span class="badge-count">${m.owned_by}</span>
-      </div>
-      <div style="display:flex;gap:8px">
-        <button class="btn-sec" onclick="copyText('${m.id}', this)">Copy</button>
-        <button class="btn-sec" onclick="testModel('${m.id}')">Test</button>
-      </div>
-    </div>
-  `).join('') || '<div style="padding:14px;color:var(--muted);font-size:0.85rem">No matching models.</div>';
+  const minCtx = parseInt((document.getElementById('flt-ctx') && document.getElementById('flt-ctx').value) || '0', 10);
+  const all = lastHealth.scored_models || [];
+  const rows = all.filter(m => {
+    if (q && !m.id.toLowerCase().includes(q) && !m.provider.toLowerCase().includes(q)) return false;
+    if (modVision && !m.vision) return false;
+    if (modTools && !m.tools) return false;
+    if (minCtx && m.context_k < minCtx) return false;
+    return true;
+  });
+
+  const cnt = document.getElementById('chain-count');
+  if (cnt) cnt.textContent = rows.length + ' of ' + all.length + ' shown';
+
+  document.getElementById('models-list').innerHTML = rows.map((m, i) => `
+    <tr style="border-bottom:1px solid var(--border)">
+      <td style="padding:8px 6px;color:var(--muted)">${i + 1}</td>
+      <td style="padding:8px 6px">
+        <div style="font-weight:600">${m.id}</div>
+        <div style="font-size:0.75rem;color:var(--muted)">${m.provider} &middot; ${m.context_k}K ctx${m.vision ? ' &middot; Vision' : ''}${m.tools ? ' &middot; Tools' : ''}</div>
+      </td>
+      <td style="padding:8px 6px;color:var(--muted)">${m.reliability !== null ? m.reliability + '%' : 'no data'}</td>
+      <td style="padding:8px 6px;color:var(--muted)">${m.speed_ms !== null ? m.speed_ms + ' ms' : 'no data'}</td>
+      <td style="padding:8px 6px;font-weight:600">${m.intelligence}</td>
+      <td style="padding:8px 6px;font-family:monospace;font-weight:600">${m.score.toFixed(3)}</td>
+      <td style="padding:8px 6px;text-align:right;white-space:nowrap">
+        <button class="btn-sec" style="padding:4px 9px;font-size:0.76rem" onclick="testModel('${m.provider}/${m.id}')">Test</button>
+      </td>
+    </tr>
+  `).join('') || '<tr><td colspan="7" style="padding:14px;color:var(--muted)">No matching models.</td></tr>';
+
+  const hp = document.getElementById('hidden-providers');
+  if (hp) {
+    const hidden = lastHealth.hidden_providers || [];
+    hp.textContent = hidden.length ? ('Hidden (no keys): ' + hidden.join(', ')) : '';
+  }
 }
+
+setInterval(() => { if (autoSync) refresh(); }, 5000);
 
 function testModel(id) {
   document.getElementById('play-model').value = id;

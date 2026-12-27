@@ -362,8 +362,49 @@ class SmartRouter:
         p95_lat = round(latencies[int(0.95 * (len(latencies) - 1))], 1) if latencies else 0.0
         est_savings = round((total_in * 0.0000025) + (total_out * 0.000010), 2)
         total_budget = sum(ps["monthly_limit"] for ps in providers_status)
+        hidden_providers = [ps["id"] for ps in providers_status if ps["state"] == "unconfigured"]
+
+        scored_models = []
+        seen_ids = set()
+        catalog_entries = [(p.id, p.default_model) for p in self.all_providers()[:14]] + [
+            (m["provider"], m["id"]) for m in NO_QUOTA_MODELS
+        ]
+        for idx, (pid, mid) in enumerate(catalog_entries):
+            key_pair = f"{pid}/{mid}"
+            if key_pair in seen_ids:
+                continue
+            seen_ids.add(key_pair)
+            st = self.stats.get(pid, ProviderStats())
+            rel = round((st.successes / st.requests) * 100.0, 1) if st.requests else None
+            spd = round(st.avg_latency_ms, 0) if st.avg_latency_ms else None
+            low = mid.lower()
+            intel = 98 if "gemini-2.5" in low or "3.5" in low or "3.7" in low else (
+                75 if "120b" in low or "70b" in low or "72b" in low or "405b" in low or "r1" in low or "v3" in low else (
+                    51 if "32b" in low or "27b" in low or "24b" in low or "small" in low else 28
+                )
+            )
+            rel_norm = (rel / 100.0) if rel is not None else 0.5
+            spd_norm = max(0.1, min(1.0, 1.0 - ((spd or 800.0) / 5000.0))) if spd is not None else 0.5
+            score = round(0.35 * rel_norm + 0.35 * spd_norm + 0.30 * (intel / 100.0), 3)
+            ctx = 1000 if ("gemini" in low or "1m" in low) else (262 if "qwen3" in low or "llama-4" in low else (128 if "70b" in low or "r1" in low else 32))
+            scored_models.append({
+                "rank": len(scored_models) + 1,
+                "id": mid,
+                "provider": pid,
+                "reliability": rel,
+                "speed_ms": spd,
+                "intelligence": intel,
+                "score": score,
+                "context_k": ctx,
+                "vision": ("gemini" in low or "vl" in low or "vision" in low or "4o" in low),
+                "tools": ("gemini" in low or "gpt" in low or "llama-3.3" in low or "qwen" in low or "mistral" in low),
+            })
+            if len(scored_models) >= 110:
+                break
+
         return {
             "status": "ok",
+            "updated_at": round(now, 2),
             "routing_strategy": self.routing_strategy,
             "total_requests": self.total_requests,
             "total_failovers": self.total_failovers,
@@ -378,5 +419,7 @@ class SmartRouter:
             "total_remaining": max(0, total_budget - total_used),
             "history": self.request_log[-30:],
             "no_quota_models": NO_QUOTA_MODELS,
+            "scored_models": scored_models,
+            "hidden_providers": hidden_providers,
             "providers": providers_status,
         }
