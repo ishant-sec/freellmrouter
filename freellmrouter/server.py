@@ -73,7 +73,7 @@ DASHBOARD_HTML = """<!DOCTYPE html>
 
   .progress-track { height:9px; background:var(--surf3); border-radius:999px; overflow:hidden; margin:12px 0 16px; }
   .progress-fill { height:100%; background:var(--blue); border-radius:999px; transition:width 0.3s ease; }
-  .budget-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px 36px; }
+  .budget-grid { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:10px 28px; }
   .budget-row { display:flex; justify-content:space-between; align-items:center; font-size:0.84rem; padding:3px 0; }
   .budget-name { display:flex; align-items:center; gap:8px; font-weight:500; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
   .dot-blue { width:7px; height:7px; border-radius:50%; background:var(--blue); flex-shrink:0; }
@@ -180,6 +180,10 @@ DASHBOARD_HTML = """<!DOCTYPE html>
       </div>
       <div class="progress-track"><div class="progress-fill" id="budget-bar" style="width:100%"></div></div>
       <div class="budget-grid" id="budget-grid"></div>
+      <div style="margin-top:12px">
+        <button type="button" id="no-quota-toggle" onclick="toggleNoQuota()" style="background:transparent;border:none;color:var(--muted);font-size:0.84rem;cursor:pointer;padding:2px 0;font-weight:500">+109 with no published quota</button>
+        <div class="budget-grid" id="no-quota-grid" style="display:none;margin-top:10px;padding-top:10px;border-top:1px solid var(--border)"></div>
+      </div>
     </div>
 
     <div class="card">
@@ -505,6 +509,16 @@ function setModelCat(btn) {
   btn.classList.add('active');
 }
 
+function toggleNoQuota() {
+  const grid = document.getElementById('no-quota-grid');
+  const btn = document.getElementById('no-quota-toggle');
+  if (!grid || !btn) return;
+  const open = grid.style.display !== 'grid';
+  grid.style.display = open ? 'grid' : 'none';
+  const count = (lastHealth && lastHealth.no_quota_models) ? lastHealth.no_quota_models.length : 109;
+  btn.textContent = (open ? '▾ ' : '+') + count + ' with no published quota';
+}
+
 async function setStrategy(s) {
   document.querySelectorAll('#strategy-seg button').forEach(b => b.classList.toggle('active', b.dataset.s === s));
   const weights = {
@@ -542,6 +556,20 @@ async function refresh() {
         <span class="mono-muted">${fmtTok(p.remaining_tokens)} / ${fmtTok(p.monthly_limit)}</span>
       </div>
     `).join('') : '<div style="color:var(--muted);font-size:0.84rem">Add a free API key in the Keys tab to see your monthly token budget.</div>';
+
+    const nq = h.no_quota_models || [];
+    const nqToggle = document.getElementById('no-quota-toggle');
+    const nqGrid = document.getElementById('no-quota-grid');
+    if (nqToggle && nqGrid) {
+      const isOpen = nqGrid.style.display === 'grid';
+      nqToggle.textContent = (isOpen ? '▾ ' : '+') + nq.length + ' with no published quota';
+      nqGrid.innerHTML = nq.map(x => `
+        <div class="budget-row" style="cursor:pointer" onclick="testModel('${x.provider}/${x.id}')">
+          <span class="budget-name"><span class="dot-muted"></span>${x.id}</span>
+          <span class="mono-muted">${x.provider}</span>
+        </div>
+      `).join('');
+    }
 
     if (h.routing_strategy) {
       document.querySelectorAll('#strategy-seg button').forEach(b => b.classList.toggle('active', b.dataset.s === h.routing_strategy));

@@ -7,7 +7,7 @@ from typing import Any, Callable, Dict, List, Optional, Tuple
 import urllib.error
 import urllib.request
 
-from .providers import PROVIDERS, ProviderConfig, ordered_providers
+from .providers import NO_QUOTA_MODELS, PROVIDERS, ProviderConfig, ordered_providers
 from .vault import KeyVault
 
 
@@ -307,5 +307,6 @@ class SmartRouter:
             "total_budget": total_budget,
             "total_remaining": max(0, total_budget - total_used),
             "history": self.request_log[-30:],
+            "no_quota_models": NO_QUOTA_MODELS,
             "providers": providers_status,
         }
