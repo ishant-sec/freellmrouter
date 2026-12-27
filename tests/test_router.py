@@ -152,6 +152,29 @@ class TestFreeLLMRouter(unittest.TestCase):
             self.assertEqual(groq_res["status"], "OK")
             self.assertEqual(v.get_key("__gateway__"), "sk-flr-123456")
 
+    def test_watchdog_probe_and_recovery(self):
+        from freellmrouter.watchdog import RouterWatchdog
+        with tempfile.TemporaryDirectory() as tmp:
+            v = KeyVault(path=Path(tmp) / "vault.json", passphrase="test")
+            v.set_key("groq", "gsk_test")
+            state = {"healthy": False}
+
+            def fake_http(url, headers, payload, timeout):
+                if "groq.com" in url:
+                    return (200, {"choices": [{"message": {"content": "pong"}}]}) if state["healthy"] else (429, {"error": {"message": "limit"}})
+                return 503, {}
+
+            r = SmartRouter(vault=v, http_caller=fake_http)
+            wd = RouterWatchdog(r, interval_seconds=60)
+            res1 = wd.check_once()
+            self.assertFalse([x for x in res1 if x["id"] == "groq"][0]["ok"])
+            self.assertFalse(r.stats["groq"].is_healthy())
+
+            state["healthy"] = True
+            res2 = wd.check_once()
+            self.assertTrue([x for x in res2 if x["id"] == "groq"][0]["ok"])
+            self.assertTrue(r.stats["groq"].is_healthy())
+
 
 if __name__ == "__main__":
     unittest.main()
