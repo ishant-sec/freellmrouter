@@ -56,11 +56,79 @@ class SmartRouter:
         self.http_caller = http_caller
         self.cooldown_seconds = cooldown_seconds
         self.stats: Dict[str, ProviderStats] = {pid: ProviderStats() for pid in PROVIDERS}
+        self.custom_providers: Dict[str, ProviderConfig] = {}
+        self._custom_path = self.vault.path.parent / "custom_providers.json"
+        self._load_custom_providers()
         self.total_requests = 0
         self.total_failovers = 0
         self.routing_strategy = "fastest"
         self.disabled_providers: set = set()
         self.request_log: List[dict] = []
+
+    def _load_custom_providers(self) -> None:
+        if not self._custom_path.exists():
+            return
+        try:
+            items = json.loads(self._custom_path.read_text(encoding="utf-8"))
+            for item in items:
+                pid = str(item["id"])
+                cfg = ProviderConfig(
+                    id=pid,
+                    name=str(item["name"]),
+                    base_url=str(item["base_url"]),
+                    default_model=str(item["default_model"]),
+                    env_var=f"CUSTOM_{pid.upper()}_API_KEY",
+                    requires_key=bool(item.get("requires_key", True)),
+                    priority=50,
+                )
+                self.custom_providers[pid] = cfg
+                self.stats.setdefault(pid, ProviderStats())
+        except Exception:
+            pass
+
+    def _save_custom_providers(self) -> None:
+        self._custom_path.parent.mkdir(parents=True, exist_ok=True)
+        payload = [
+            {
+                "id": p.id,
+                "name": p.name,
+                "base_url": p.base_url,
+                "default_model": p.default_model,
+                "requires_key": p.requires_key,
+            }
+            for p in self.custom_providers.values()
+        ]
+        self._custom_path.write_text(json.dumps(payload, indent=2), encoding="utf-8")
+
+    def add_custom_provider(self, name: str, base_url: str, default_model: str, api_key: str = "") -> ProviderConfig:
+        slug = "".join(c if c.isalnum() else "-" for c in name.lower()).strip("-") or "custom"
+        pid = f"custom-{slug}"
+        cfg = ProviderConfig(
+            id=pid,
+            name=name.strip(),
+            base_url=base_url.strip().rstrip("/"),
+            default_model=default_model.strip(),
+            env_var=f"CUSTOM_{slug.upper()}_API_KEY",
+            requires_key=bool(api_key.strip()),
+            priority=50,
+        )
+        self.custom_providers[pid] = cfg
+        self.stats.setdefault(pid, ProviderStats())
+        if api_key.strip():
+            self.vault.set_key(pid, api_key.strip())
+        self._save_custom_providers()
+        return cfg
+
+    def remove_custom_provider(self, pid: str) -> bool:
+        if pid not in self.custom_providers:
+            return False
+        del self.custom_providers[pid]
+        self.vault.remove_key(pid)
+        self._save_custom_providers()
+        return True
+
+    def all_providers(self) -> List[ProviderConfig]:
+        return ordered_providers() + list(self.custom_providers.values())
 
     def set_strategy(self, strategy: str) -> str:
         allowed = {"manual", "balanced", "smartest", "fastest", "reliable"}
@@ -80,11 +148,12 @@ class SmartRouter:
         """Build ordered (provider, model_name) candidates based on model string and health."""
         now = time.time()
         candidates: List[Tuple[ProviderConfig, str]] = []
+        pmap = {p.id: p for p in self.all_providers()}
 
         if requested_model and requested_model != "auto" and "/" in requested_model:
             prefix, model_part = requested_model.split("/", 1)
-            if prefix in PROVIDERS and prefix not in self.disabled_providers:
-                p = PROVIDERS[prefix]
+            if prefix in pmap and prefix not in self.disabled_providers:
+                p = pmap[prefix]
                 key = self.vault.get_key(p.id, p.env_var)
                 if key or not p.requires_key:
                     candidates.append((p, model_part))
@@ -94,7 +163,7 @@ class SmartRouter:
         cooling: List[Tuple[ProviderConfig, str]] = []
         already = {c[0].id for c in candidates}
 
-        providers_list = [p for p in ordered_providers() if p.id not in self.disabled_providers and p.id not in already]
+        providers_list = [p for p in self.all_providers() if p.id not in self.disabled_providers and p.id not in already]
         if self.routing_strategy == "fastest":
             providers_list.sort(key=lambda p: (self.stats[p.id].avg_latency_ms or 999999.0, p.priority))
         elif self.routing_strategy == "reliable":
@@ -232,7 +301,7 @@ class SmartRouter:
                 "owned_by": "freellmrouter",
             }
         ]
-        for p in ordered_providers():
+        for p in self.all_providers():
             key = self.vault.get_key(p.id, p.env_var)
             if key or not p.requires_key:
                 models.append(
@@ -248,7 +317,7 @@ class SmartRouter:
     def health_snapshot(self) -> dict:
         now = time.time()
         providers_status = []
-        for p in ordered_providers():
+        for p in self.all_providers():
             keys = self.vault.get_keys(p.id, p.env_var)
             st = self.stats[p.id]
             configured = bool(keys) or not p.requires_key
@@ -264,6 +333,7 @@ class SmartRouter:
                 {
                     "id": p.id,
                     "name": p.name,
+                    "custom": p.id in self.custom_providers,
                     "default_model": p.default_model,
                     "requires_key": p.requires_key,
                     "key_count": len(keys) if keys else (1 if not p.requires_key else 0),

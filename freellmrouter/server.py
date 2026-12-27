@@ -267,6 +267,7 @@ DASHBOARD_HTML = """<!DOCTYPE html>
       </div>
       <div style="display:flex;gap:8px;flex-wrap:wrap">
         <button class="btn-sec" onclick="refresh()">Check all</button>
+        <button class="btn-sec" onclick="openCustomModal()">+ Custom Endpoint</button>
         <button class="btn-primary" onclick="openAddKeyModal()">+ Add key</button>
       </div>
     </div>
@@ -373,6 +374,25 @@ DASHBOARD_HTML = """<!DOCTYPE html>
     <pre id="agent-modal-code"></pre>
     <div style="display:flex;justify-content:flex-end;gap:8px">
       <button class="btn-primary" onclick="copyText(document.getElementById('agent-modal-code').textContent, this)">Copy Command</button>
+    </div>
+  </div>
+</div>
+
+<div class="modal-bg" id="custom-modal" onclick="if(event.target===this)closeModal('custom-modal')">
+  <div class="modal">
+    <div style="display:flex;justify-content:space-between;align-items:center">
+      <h3>Add Custom OpenAI-Compatible Endpoint</h3>
+      <button class="btn-sec" onclick="closeModal('custom-modal')">✕</button>
+    </div>
+    <p style="font-size:0.84rem;color:var(--muted)">Connect any OpenAI-compatible server (vLLM, LM Studio, LiteLLM, custom proxy).</p>
+    <div><label class="field-lbl">Display Name</label><input id="cust-name" type="text" placeholder="e.g. My vLLM Server" style="width:100%" /></div>
+    <div><label class="field-lbl">Base URL</label><input id="cust-url" type="text" placeholder="e.g. http://127.0.0.1:8000/v1" style="width:100%" /></div>
+    <div><label class="field-lbl">Default Model ID</label><input id="cust-model" type="text" placeholder="e.g. Qwen/Qwen2.5-7B-Instruct" style="width:100%" /></div>
+    <div><label class="field-lbl">API Key (optional)</label><input id="cust-key" type="password" placeholder="Leave blank if no auth required" style="width:100%" /></div>
+    <div id="cust-msg" style="font-size:0.82rem;color:var(--ok)"></div>
+    <div style="display:flex;justify-content:flex-end;gap:8px">
+      <button class="btn-sec" onclick="closeModal('custom-modal')">Cancel</button>
+      <button class="btn-primary" onclick="saveCustomProvider()">Connect Endpoint</button>
     </div>
   </div>
 </div>
@@ -663,11 +683,12 @@ function renderKeys() {
           <span style="display:inline-flex;align-items:center;gap:5px;font-size:0.8rem;color:var(--muted)">
             <span class="${dot}"></span>${statusText}
           </span>
+          ${p.custom ? `<span class="badge-count">Custom</span>` : ''}
         </div>
         <div style="display:flex;align-items:center;gap:8px">
           <span class="mono-muted">${p.remaining_tokens ? fmtTok(p.remaining_tokens) + ' left' : ''}</span>
-          ${p.requires_key ? `<button class="btn-sec" onclick="openAddKeyModal('${p.id}')">+ Key</button>` : ''}
-          ${(p.requires_key && p.key_count > 0) ? `<button class="btn-del" onclick="removeKey('${p.id}')">Remove</button>` : ''}
+          ${p.requires_key && !p.custom ? `<button class="btn-sec" onclick="openAddKeyModal('${p.id}')">+ Key</button>` : ''}
+          ${p.custom ? `<button class="btn-del" onclick="removeCustomProvider('${p.id}')">Delete</button>` : (p.requires_key && p.key_count > 0) ? `<button class="btn-del" onclick="removeKey('${p.id}')">Remove</button>` : ''}
         </div>
       </div>
     `;
@@ -676,6 +697,35 @@ function renderKeys() {
 
 async function toggleProvider(pid, enabled) {
   await fetch('/api/providers/toggle', { method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({provider:pid, enabled}) });
+  refresh();
+}
+
+function openCustomModal() {
+  document.getElementById('cust-msg').textContent = '';
+  document.getElementById('custom-modal').classList.add('open');
+}
+
+async function saveCustomProvider() {
+  const name = document.getElementById('cust-name').value.trim();
+  const base_url = document.getElementById('cust-url').value.trim();
+  const default_model = document.getElementById('cust-model').value.trim();
+  const api_key = document.getElementById('cust-key').value.trim();
+  if (!name || !base_url || !default_model) {
+    document.getElementById('cust-msg').textContent = 'Name, Base URL, and Model ID are required.';
+    return;
+  }
+  const res = await fetch('/api/custom-providers', { method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({name, base_url, default_model, api_key}) });
+  const data = await res.json();
+  document.getElementById('cust-msg').textContent = data.message || data.error?.message || 'Connected!';
+  if (res.ok) {
+    ['cust-name','cust-url','cust-model','cust-key'].forEach(id => document.getElementById(id).value = '');
+    setTimeout(() => closeModal('custom-modal'), 500);
+    refresh();
+  }
+}
+
+async function removeCustomProvider(pid) {
+  await fetch('/api/custom-providers/' + pid, { method:'DELETE' });
   refresh();
 }
 
@@ -960,6 +1010,10 @@ def make_handler(router: SmartRouter):
                 pid = self.path.split("/api/keys/", 1)[1].strip("/")
                 removed = router.vault.remove_key(pid)
                 self._send_json(200, {"removed": removed, "provider": pid})
+            elif self.path.startswith("/api/custom-providers/"):
+                pid = self.path.split("/api/custom-providers/", 1)[1].strip("/")
+                removed = router.remove_custom_provider(pid)
+                self._send_json(200, {"removed": removed, "provider": pid})
             else:
                 self._send_json(404, {"error": {"message": "Not found"}})
 
@@ -980,13 +1034,24 @@ def make_handler(router: SmartRouter):
                     return
                 router.vault.set_key(pid, key)
                 self._send_json(200, {"ok": True, "message": f"Encrypted key saved for {pid}!"})
+            elif self.path == "/api/custom-providers":
+                name = str(req_json.get("name", "")).strip()
+                base_url = str(req_json.get("base_url", "")).strip()
+                model = str(req_json.get("default_model", "")).strip()
+                api_key = str(req_json.get("api_key", "")).strip()
+                if not name or not base_url or not model:
+                    self._send_json(400, {"error": {"message": "name, base_url, and default_model required"}})
+                    return
+                cfg = router.add_custom_provider(name, base_url, model, api_key)
+                self._send_json(200, {"ok": True, "id": cfg.id, "message": f"Connected custom endpoint '{cfg.name}'!"})
             elif self.path == "/api/strategy":
                 strat = router.set_strategy(str(req_json.get("strategy", "fastest")))
                 self._send_json(200, {"ok": True, "routing_strategy": strat})
             elif self.path == "/api/providers/toggle":
                 pid = str(req_json.get("provider", "")).lower()
                 enabled = bool(req_json.get("enabled", True))
-                if pid not in PROVIDERS:
+                all_ids = {p.id for p in router.all_providers()}
+                if pid not in all_ids:
                     self._send_json(400, {"error": {"message": "Unknown provider"}})
                     return
                 state = router.toggle_provider(pid, enabled)

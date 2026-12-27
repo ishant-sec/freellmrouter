@@ -1,13 +1,31 @@
 """Command-line interface for FreeLLMRouter."""
 
 import argparse
+import shutil
+import subprocess
 import sys
+import threading
+import time
+import webbrowser
 from typing import List, Optional
 
 from .providers import PROVIDERS, ordered_providers
 from .router import SmartRouter
 from .server import run_server
 from .vault import KeyVault
+
+
+def _open_desktop_window(url: str) -> None:
+    time.sleep(0.7)
+    for browser in ("google-chrome", "chromium", "chromium-browser", "msedge", "brave-browser"):
+        exe = shutil.which(browser)
+        if exe:
+            try:
+                subprocess.Popen([exe, f"--app={url}"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+                return
+            except Exception:
+                pass
+    webbrowser.open(url)
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -20,6 +38,10 @@ def build_parser() -> argparse.ArgumentParser:
     p_serve = sub.add_parser("serve", help="Start the OpenAI-compatible /v1 HTTP gateway")
     p_serve.add_argument("--host", default="127.0.0.1", help="Bind host (default: 127.0.0.1)")
     p_serve.add_argument("--port", type=int, default=8080, help="Bind port (default: 8080)")
+
+    p_desk = sub.add_parser("desktop", help="Launch FreeLLMRouter as a Desktop App window")
+    p_desk.add_argument("--host", default="127.0.0.1", help="Bind host (default: 127.0.0.1)")
+    p_desk.add_argument("--port", type=int, default=8080, help="Bind port (default: 8080)")
 
     p_add = sub.add_parser("add-key", help="Encrypt and store a provider API key in local vault")
     p_add.add_argument("provider", choices=sorted(PROVIDERS.keys()), help="Provider ID")
@@ -40,6 +62,10 @@ def main(argv: Optional[List[str]] = None) -> int:
     vault = KeyVault()
 
     if args.command == "serve":
+        run_server(host=args.host, port=args.port, router=SmartRouter(vault=vault))
+    elif args.command == "desktop":
+        url = f"http://{args.host}:{args.port}/"
+        threading.Thread(target=_open_desktop_window, args=(url,), daemon=True).start()
         run_server(host=args.host, port=args.port, router=SmartRouter(vault=vault))
     elif args.command == "add-key":
         vault.set_key(args.provider, args.api_key)
