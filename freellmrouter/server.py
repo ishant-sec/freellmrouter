@@ -305,7 +305,7 @@ DASHBOARD_HTML = """<!DOCTYPE html>
         <p class="page-sub">Provider credentials encrypted locally on your machine. Add multiple keys for automatic rotation.</p>
       </div>
       <div style="display:flex;gap:8px;flex-wrap:wrap">
-        <button class="btn-sec" onclick="refresh()">Check all</button>
+        <button class="btn-sec" id="check-all-keys-btn" onclick="checkAllKeys()">Check all</button>
         <button class="btn-sec" onclick="openCustomModal()">+ Custom Endpoint</button>
         <button class="btn-primary" onclick="openAddKeyModal()">+ Add key</button>
       </div>
@@ -350,6 +350,7 @@ DASHBOARD_HTML = """<!DOCTYPE html>
       <div style="display:flex;align-items:center;gap:8px;margin-left:auto">
         <button class="btn-sec" id="gw-key-toggle-btn" onclick="toggleGatewayKeyVis()" style="padding:5px 12px;font-size:0.8rem">Show API key</button>
         <button class="btn-sec" onclick="copyGatewayKey(this)" title="Copy API key" style="padding:5px 10px;font-size:0.8rem">📋</button>
+        <button class="btn-sec" onclick="generateGatewayKey()" title="Generate unified sk-flr-... key" style="padding:5px 10px;font-size:0.8rem">Generate key</button>
       </div>
     </div>
     <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;font-size:0.9rem;font-weight:600">
@@ -867,6 +868,20 @@ function setKeyFilter(mode, btn) {
   renderKeys();
 }
 
+const keyCheckResults = {};
+
+async function checkAllKeys() {
+  const btn = document.getElementById('check-all-keys-btn');
+  if (btn) { btn.disabled = true; btn.textContent = 'Checking...'; }
+  try {
+    const res = await fetch('/api/keys/check', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
+    const data = await res.json();
+    (data.results || []).forEach(r => { keyCheckResults[r.id] = r; });
+  } catch (e) {}
+  if (btn) { btn.disabled = false; btn.textContent = 'Check all'; }
+  renderKeys();
+}
+
 function renderKeys() {
   if (!lastHealth) return;
   const q = (document.getElementById('key-filter').value || '').toLowerCase();
@@ -883,8 +898,11 @@ function renderKeys() {
   });
 
   document.getElementById('keys-list').innerHTML = list.map(p => {
-    const dot = p.state === 'healthy' ? 'dot-ok' : p.state === 'cooldown' ? 'dot-warn' : 'dot-muted';
-    const statusText = p.state === 'healthy' ? '1 healthy' : p.state === 'disabled' ? 'disabled' : p.state === 'cooldown' ? 'cooldown' : 'no key';
+    const chk = keyCheckResults[p.id];
+    const dot = chk ? (chk.status === 'OK' ? 'dot-ok' : 'dot-warn') : (p.state === 'healthy' ? 'dot-ok' : p.state === 'cooldown' ? 'dot-warn' : 'dot-muted');
+    const statusText = chk
+      ? `${chk.status} (${chk.latency_ms}ms)`
+      : (p.state === 'healthy' ? '1 healthy' : p.state === 'disabled' ? 'disabled' : p.state === 'cooldown' ? 'cooldown' : 'no key');
     return `
       <div class="key-row">
         <div style="display:flex;align-items:center;gap:12px;min-width:0">
@@ -992,6 +1010,22 @@ function toggleGatewayKeyVis() {
 
 function copyGatewayKey(btn) {
   copyText(gwKeyValue, btn);
+}
+
+async function generateGatewayKey() {
+  try {
+    const res = await fetch('/api/gateway-key', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ action: 'generate' })
+    });
+    const data = await res.json();
+    if (data.key) {
+      gwKeyValue = data.key;
+      gwKeyVisible = true;
+      renderGatewayBar();
+    }
+  } catch (e) {}
 }
 
 async function loadGatewayBar() {
@@ -1687,6 +1721,10 @@ def make_handler(router: SmartRouter):
                     return
                 router.vault.set_key(pid, key)
                 self._send_json(200, {"ok": True, "message": f"Encrypted key saved for {pid}!"})
+            elif self.path == "/api/keys/check":
+                from .cli import run_doctor
+                results = run_doctor(router)
+                self._send_json(200, {"ok": True, "results": results})
             elif self.path == "/api/custom-providers":
                 name = str(req_json.get("name", "")).strip()
                 base_url = str(req_json.get("base_url", "")).strip()
