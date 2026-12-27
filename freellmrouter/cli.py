@@ -1,0 +1,64 @@
+"""Command-line interface for FreeLLMRouter."""
+
+import argparse
+import sys
+from typing import List, Optional
+
+from .providers import PROVIDERS, ordered_providers
+from .router import SmartRouter
+from .server import run_server
+from .vault import KeyVault
+
+
+def build_parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(
+        prog="freellmrouter",
+        description="FreeLLMRouter — OpenAI-compatible /v1 Free LLM Gateway with Smart Routing & Failover",
+    )
+    sub = parser.add_subparsers(dest="command", required=True)
+
+    p_serve = sub.add_parser("serve", help="Start the OpenAI-compatible /v1 HTTP gateway")
+    p_serve.add_argument("--host", default="127.0.0.1", help="Bind host (default: 127.0.0.1)")
+    p_serve.add_argument("--port", type=int, default=8080, help="Bind port (default: 8080)")
+
+    p_add = sub.add_parser("add-key", help="Encrypt and store a provider API key in local vault")
+    p_add.add_argument("provider", choices=sorted(PROVIDERS.keys()), help="Provider ID")
+    p_add.add_argument("api_key", help="API key value")
+
+    p_rm = sub.add_parser("remove-key", help="Remove a provider API key from local vault")
+    p_rm.add_argument("provider", choices=sorted(PROVIDERS.keys()), help="Provider ID")
+
+    sub.add_parser("list-keys", help="Show configured providers (vault & env vars)")
+    sub.add_parser("providers", help="List all supported free-tier LLM providers")
+
+    return parser
+
+
+def main(argv: Optional[List[str]] = None) -> int:
+    parser = build_parser()
+    args = parser.parse_args(argv)
+    vault = KeyVault()
+
+    if args.command == "serve":
+        run_server(host=args.host, port=args.port, router=SmartRouter(vault=vault))
+    elif args.command == "add-key":
+        vault.set_key(args.provider, args.api_key)
+        print(f"[+] Encrypted and saved API key for '{args.provider}' in {vault.path}")
+    elif args.command == "remove-key":
+        if vault.remove_key(args.provider):
+            print(f"[+] Removed API key for '{args.provider}'")
+        else:
+            print(f"[!] No key found for '{args.provider}'")
+    elif args.command == "list-keys":
+        for p in ordered_providers():
+            key = vault.get_key(p.id, p.env_var)
+            status = "CONFIGURED" if (key or not p.requires_key) else "missing"
+            print(f"  {p.id:<12} ({p.name:<18}) : {status}")
+    elif args.command == "providers":
+        for p in ordered_providers():
+            print(f"  {p.id:<12} | {p.default_model:<42} | {p.base_url}")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

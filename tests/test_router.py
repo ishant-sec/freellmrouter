@@ -1,0 +1,74 @@
+import json
+from pathlib import Path
+import tempfile
+import unittest
+
+from freellmrouter.router import SmartRouter
+from freellmrouter.vault import KeyVault, decrypt_secret, encrypt_secret
+
+
+class TestFreeLLMRouter(unittest.TestCase):
+    def test_encrypted_vault_roundtrip(self):
+        blob = encrypt_secret("sk-test-secret-123", "my-passphrase")
+        self.assertNotIn("sk-test-secret-123", json.dumps(blob))
+        self.assertEqual(decrypt_secret(blob, "my-passphrase"), "sk-test-secret-123")
+        with self.assertRaises(ValueError):
+            decrypt_secret(blob, "wrong-passphrase")
+
+    def test_vault_set_get_remove(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            v = KeyVault(path=Path(tmp) / "vault.json", passphrase="test")
+            v.set_key("groq", "gsk_12345")
+            self.assertEqual(v.get_key("groq"), "gsk_12345")
+            self.assertTrue(v.remove_key("groq"))
+            self.assertIsNone(v.get_key("groq"))
+
+    def test_smart_router_automatic_failover(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            v = KeyVault(path=Path(tmp) / "vault.json", passphrase="test")
+            v.set_key("groq", "gsk_fake")
+            v.set_key("cerebras", "csk_fake")
+
+            calls = []
+
+            def fake_http(url, headers, payload, timeout):
+                calls.append(url)
+                if "api.groq.com" in url:
+                    return 429, {"error": {"message": "Rate limit exceeded"}}
+                return 200, {
+                    "id": "chatcmpl-test",
+                    "choices": [{"message": {"role": "assistant", "content": "Hello from failover!"}}],
+                }
+
+            router = SmartRouter(vault=v, http_caller=fake_http, cooldown_seconds=60.0)
+            status, resp = router.route_chat({"model": "auto", "messages": [{"role": "user", "content": "hi"}]})
+
+            self.assertEqual(status, 200)
+            self.assertEqual(resp["choices"][0]["message"]["content"], "Hello from failover!")
+            self.assertEqual(resp["x_router"]["provider"], "cerebras")
+            self.assertTrue(resp["x_router"]["failover_used"])
+            self.assertEqual(router.total_failovers, 1)
+            self.assertFalse(router.stats["groq"].is_healthy())
+
+            # Next call skips cooling groq and goes directly to cerebras
+            calls.clear()
+            status2, _ = router.route_chat({"model": "auto", "messages": [{"role": "user", "content": "hi again"}]})
+            self.assertEqual(status2, 200)
+            self.assertEqual(len(calls), 1)
+            self.assertIn("cerebras", calls[0])
+
+    def test_list_models_and_health(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            v = KeyVault(path=Path(tmp) / "vault.json", passphrase="test")
+            v.set_key("gemini", "AIza_fake")
+            router = SmartRouter(vault=v)
+            models = router.list_models()
+            ids = [m["id"] for m in models["data"]]
+            self.assertIn("auto", ids)
+            self.assertIn("gemini/gemini-2.5-flash", ids)
+            health = router.health_snapshot()
+            self.assertEqual(health["status"], "ok")
+
+
+if __name__ == "__main__":
+    unittest.main()
