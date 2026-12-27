@@ -90,6 +90,27 @@ class TestFreeLLMRouter(unittest.TestCase):
         self.assertEqual(ant["type"], "message")
         self.assertEqual(ant["content"][0]["text"], "Hello!")
 
+    def test_multi_key_rotation(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            v = KeyVault(path=Path(tmp) / "vault.json", passphrase="test")
+            v.set_key("groq", "gsk_first_limited")
+            v.set_key("groq", "gsk_second_healthy")
+
+            seen_auth = []
+
+            def fake_http(url, headers, payload, timeout):
+                seen_auth.append(headers["Authorization"])
+                if headers["Authorization"] == "Bearer gsk_first_limited":
+                    return 429, {"error": {"message": "Rate limit"}}
+                return 200, {"choices": [{"message": {"content": "Key 2 succeeded"}}], "usage": {"total_tokens": 12}}
+
+            router = SmartRouter(vault=v, http_caller=fake_http)
+            status, resp = router.route_chat({"model": "auto", "messages": [{"role": "user", "content": "test"}]})
+            self.assertEqual(status, 200)
+            self.assertEqual(resp["x_router"]["key_index"], 1)
+            self.assertEqual(router.stats["groq"].total_tokens, 12)
+            self.assertEqual(len(seen_auth), 2)
+
 
 if __name__ == "__main__":
     unittest.main()

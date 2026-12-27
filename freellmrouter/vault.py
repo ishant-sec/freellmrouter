@@ -79,7 +79,22 @@ class KeyVault:
 
     def set_key(self, provider_id: str, api_key: str) -> None:
         data = self._load_raw()
-        data[provider_id.lower()] = encrypt_secret(api_key.strip(), self.passphrase)
+        pid = provider_id.lower()
+        existing = data.get(pid)
+        new_blob = encrypt_secret(api_key.strip(), self.passphrase)
+        if isinstance(existing, list):
+            # Avoid duplicate plaintext key
+            plain_existing = [decrypt_secret(b, self.passphrase) for b in existing]
+            if api_key.strip() not in plain_existing:
+                existing.append(new_blob)
+            data[pid] = existing
+        elif isinstance(existing, dict):
+            if decrypt_secret(existing, self.passphrase) == api_key.strip():
+                data[pid] = [existing]
+            else:
+                data[pid] = [existing, new_blob]
+        else:
+            data[pid] = [new_blob]
         self._save_raw(data)
 
     def remove_key(self, provider_id: str) -> bool:
@@ -90,18 +105,33 @@ class KeyVault:
             return True
         return False
 
-    def get_key(self, provider_id: str, env_var: Optional[str] = None) -> Optional[str]:
+    def get_keys(self, provider_id: str, env_var: Optional[str] = None) -> list[str]:
+        keys: list[str] = []
         if env_var and os.environ.get(env_var):
-            return os.environ[env_var].strip()
+            for part in os.environ[env_var].split(","):
+                if part.strip():
+                    keys.append(part.strip())
         data = self._load_raw()
-        blob = data.get(provider_id.lower())
-        if not blob:
-            return None
-        return decrypt_secret(blob, self.passphrase)
+        entry = data.get(provider_id.lower())
+        if isinstance(entry, list):
+            for blob in entry:
+                k = decrypt_secret(blob, self.passphrase)
+                if k not in keys:
+                    keys.append(k)
+        elif isinstance(entry, dict):
+            k = decrypt_secret(entry, self.passphrase)
+            if k not in keys:
+                keys.append(k)
+        return keys
+
+    def get_key(self, provider_id: str, env_var: Optional[str] = None) -> Optional[str]:
+        keys = self.get_keys(provider_id, env_var)
+        return keys[0] if keys else None
 
     def list_configured(self) -> Dict[str, str]:
         data = self._load_raw()
         out: Dict[str, str] = {}
-        for k in data:
-            out[k] = "encrypted-vault"
+        for k, v in data.items():
+            cnt = len(v) if isinstance(v, list) else 1
+            out[k] = f"encrypted-vault ({cnt} key{'s' if cnt > 1 else ''})"
         return out

@@ -230,6 +230,24 @@ def make_handler(router: SmartRouter):
             self.end_headers()
             self.wfile.write(body)
 
+        def _send_sse(self, resp_json: dict) -> None:
+            choices = resp_json.get("choices") or []
+            text = choices[0].get("message", {}).get("content", "") if choices else ""
+            chunk = {
+                "id": resp_json.get("id", "chatcmpl-stream"),
+                "object": "chat.completion.chunk",
+                "model": resp_json.get("model", "auto"),
+                "choices": [{"index": 0, "delta": {"role": "assistant", "content": text}, "finish_reason": "stop"}],
+            }
+            payload = f"data: {json.dumps(chunk)}\n\ndata: [DONE]\n\n".encode("utf-8")
+            self.send_response(200)
+            self.send_header("Content-Type", "text/event-stream")
+            self.send_header("Cache-Control", "no-cache")
+            self.send_header("Content-Length", str(len(payload)))
+            self._send_cors()
+            self.end_headers()
+            self.wfile.write(payload)
+
         def do_OPTIONS(self) -> None:
             self.send_response(204)
             self._send_cors()
@@ -277,7 +295,10 @@ def make_handler(router: SmartRouter):
                 self._send_json(200, {"ok": True, "message": f"Encrypted key saved for {pid}!"})
             elif self.path == "/v1/chat/completions":
                 status, resp_json = router.route_chat(req_json)
-                self._send_json(status, resp_json)
+                if req_json.get("stream") and 200 <= status < 300:
+                    self._send_sse(resp_json)
+                else:
+                    self._send_json(status, resp_json)
             elif self.path == "/v1/messages":
                 oa_req = anthropic_to_openai(req_json)
                 status, resp_json = router.route_chat(oa_req)

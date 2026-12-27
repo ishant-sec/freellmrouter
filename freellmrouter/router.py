@@ -110,60 +110,70 @@ class SmartRouter:
         for provider, model_name in candidates:
             if provider.id in skip_providers:
                 continue
-            if attempt > 0:
-                self.total_failovers += 1
-            attempt += 1
 
-            st = self.stats[provider.id]
-            st.requests += 1
+            keys = self.vault.get_keys(provider.id, provider.env_var)
+            if not keys:
+                keys = ["ollama"]
 
-            api_key = self.vault.get_key(provider.id, provider.env_var) or "ollama"
-            headers = {
-                "Content-Type": "application/json",
-                "Authorization": f"Bearer {api_key}",
-                "User-Agent": "FreeLLMRouter/1.0",
-            }
-            forward_body = dict(request_body)
-            forward_body["model"] = model_name
-            forward_body["stream"] = False  # standard JSON response
+            for key_idx, api_key in enumerate(keys):
+                if attempt > 0:
+                    self.total_failovers += 1
+                attempt += 1
 
-            url = f"{provider.base_url.rstrip('/')}/chat/completions"
-            t0 = time.perf_counter()
-            try:
-                status, data = self.http_caller(url, headers, forward_body, 30.0)
-                elapsed_ms = (time.perf_counter() - t0) * 1000.0
-                if 200 <= status < 300:
-                    st.successes += 1
-                    st.last_error = ""
-                    st.avg_latency_ms = elapsed_ms if st.avg_latency_ms == 0 else (st.avg_latency_ms * 0.7 + elapsed_ms * 0.3)
+                st = self.stats[provider.id]
+                st.requests += 1
+
+                headers = {
+                    "Content-Type": "application/json",
+                    "Authorization": f"Bearer {api_key}",
+                    "User-Agent": "FreeLLMRouter/1.1",
+                }
+                forward_body = dict(request_body)
+                forward_body["model"] = model_name
+                forward_body["stream"] = False
+
+                url = f"{provider.base_url.rstrip('/')}/chat/completions"
+                t0 = time.perf_counter()
+                try:
+                    status, data = self.http_caller(url, headers, forward_body, 30.0)
+                    elapsed_ms = (time.perf_counter() - t0) * 1000.0
+                    if 200 <= status < 300:
+                        st.successes += 1
+                        st.last_error = ""
+                        st.avg_latency_ms = elapsed_ms if st.avg_latency_ms == 0 else (st.avg_latency_ms * 0.7 + elapsed_ms * 0.3)
+                        if isinstance(data, dict):
+                            usage = data.get("usage") or {}
+                            st.total_tokens += int(usage.get("total_tokens", 0) or 0)
+                            data.setdefault("x_router", {})
+                            data["x_router"] = {
+                                "provider": provider.id,
+                                "model": model_name,
+                                "key_index": key_idx,
+                                "latency_ms": round(elapsed_ms, 1),
+                                "failover_used": attempt > 1,
+                            }
+                        return status, data
+
+                    err_msg = ""
                     if isinstance(data, dict):
-                        usage = data.get("usage") or {}
-                        st.total_tokens += int(usage.get("total_tokens", 0) or 0)
-                        data.setdefault("x_router", {})
-                        data["x_router"] = {
-                            "provider": provider.id,
-                            "model": model_name,
-                            "latency_ms": round(elapsed_ms, 1),
-                            "failover_used": attempt > 1,
-                        }
-                    return status, data
-
-                err_msg = ""
-                if isinstance(data, dict):
-                    err_msg = data.get("error", {}).get("message", "")
-                st.failures += 1
-                st.last_error = f"HTTP {status}" + (f": {err_msg}" if err_msg else "")
-                if status != 404:
-                    skip_providers.add(provider.id)
-                if status in (401, 403, 429, 500, 502, 503, 504):
-                    st.cooldown_until = time.time() + self.cooldown_seconds
-                errors.append(f"{provider.id}/{model_name}: HTTP {status}" + (f" ({err_msg})" if err_msg else ""))
-            except Exception as exc:
-                st.failures += 1
-                st.last_error = str(exc)
-                skip_providers.add(provider.id)
-                st.cooldown_until = time.time() + self.cooldown_seconds
-                errors.append(f"{provider.id}/{model_name}: {exc}")
+                        err_msg = data.get("error", {}).get("message", "")
+                    st.failures += 1
+                    st.last_error = f"HTTP {status}" + (f": {err_msg}" if err_msg else "")
+                    errors.append(f"{provider.id}[k{key_idx}]/{model_name}: HTTP {status}" + (f" ({err_msg})" if err_msg else ""))
+                    # If 404 (bad model), try next model; if 429/401, try next key if available, else cooldown provider
+                    if status == 404:
+                        break
+                    if key_idx == len(keys) - 1:
+                        skip_providers.add(provider.id)
+                        if status in (401, 403, 429, 500, 502, 503, 504):
+                            st.cooldown_until = time.time() + self.cooldown_seconds
+                except Exception as exc:
+                    st.failures += 1
+                    st.last_error = str(exc)
+                    errors.append(f"{provider.id}[k{key_idx}]/{model_name}: {exc}")
+                    if key_idx == len(keys) - 1:
+                        skip_providers.add(provider.id)
+                        st.cooldown_until = time.time() + self.cooldown_seconds
 
         return 502, {
             "error": {

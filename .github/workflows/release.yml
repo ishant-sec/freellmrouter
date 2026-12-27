@@ -1,0 +1,37 @@
+name: Build & Publish Release Assets
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Run unit tests
+        run: python3 -m unittest discover -s tests -v
+
+      - name: Build standalone zipapp & tarball
+        run: |
+          mkdir -p dist /tmp/pkg_stage
+          cp -r freellmrouter /tmp/pkg_stage/
+          python3 -m zipapp /tmp/pkg_stage -m "freellmrouter.cli:main" -p "/usr/bin/env python3" -o dist/freellmrouter.pyz
+          git archive --format=tar.gz -o dist/freellmrouter-${{ github.ref_name }}.tar.gz HEAD
+
+      - name: Upload Release Assets
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            dist/freellmrouter.pyz
+            dist/freellmrouter-${{ github.ref_name }}.tar.gz
