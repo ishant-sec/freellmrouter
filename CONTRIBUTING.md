@@ -12,6 +12,12 @@ cd freellmrouter
 python3 -m unittest discover -s tests -v
 ```
 
+To launch the local Desktop App UI while developing:
+
+```bash
+python3 -m freellmrouter desktop --port 8080 --no-auto-update
+```
+
 ## Project Structure
 
 - `freellmrouter/providers.py` — Provider registry (`PROVIDERS`) and `NO_QUOTA_MODELS` catalog.
@@ -25,7 +31,19 @@ python3 -m unittest discover -s tests -v
 
 1. Add a `ProviderConfig` entry in `freellmrouter/providers.py`.
 2. Keep `requires_key=True` unless the endpoint runs locally without credentials.
-3. Run the unit test suite (`python3 -m unittest discover -s tests -v`) to verify `list_models` and `health_snapshot`.
+3. Run `python3 -m unittest discover -s tests -v` to verify `list_models` and `health_snapshot`.
+
+## Adding a Coding Agent
+
+1. Add an entry to the `AGENTS` array in `freellmrouter/server.py` with an inline SVG icon, category tag, description, and `unix` / `win` setup commands.
+2. Verify it renders cleanly and passes **`▶ Test`** in the **Agents** tab.
+
+## Reporting Bugs
+
+Please open a GitHub issue with:
+- Your OS (Linux, macOS, or Windows) and Python version (`python3 --version`).
+- Steps to reproduce and any terminal/browser console error.
+- Never paste real API keys or `~/.freellmrouter/vault.json` contents.
 
 ## Pull Request Guidelines
 
