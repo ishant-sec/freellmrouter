@@ -16,6 +16,7 @@ class ProviderStats:
     requests: int = 0
     successes: int = 0
     failures: int = 0
+    total_tokens: int = 0
     cooldown_until: float = 0.0
     avg_latency_ms: float = 0.0
     last_error: str = ""
@@ -136,6 +137,8 @@ class SmartRouter:
                     st.last_error = ""
                     st.avg_latency_ms = elapsed_ms if st.avg_latency_ms == 0 else (st.avg_latency_ms * 0.7 + elapsed_ms * 0.3)
                     if isinstance(data, dict):
+                        usage = data.get("usage") or {}
+                        st.total_tokens += int(usage.get("total_tokens", 0) or 0)
                         data.setdefault("x_router", {})
                         data["x_router"] = {
                             "provider": provider.id,
@@ -211,6 +214,7 @@ class SmartRouter:
                     "requests": st.requests,
                     "successes": st.successes,
                     "failures": st.failures,
+                    "total_tokens": st.total_tokens,
                     "avg_latency_ms": round(st.avg_latency_ms, 1),
                     "last_error": st.last_error,
                 }
@@ -219,5 +223,6 @@ class SmartRouter:
             "status": "ok",
             "total_requests": self.total_requests,
             "total_failovers": self.total_failovers,
+            "total_tokens": sum(s.total_tokens for s in self.stats.values()),
             "providers": providers_status,
         }

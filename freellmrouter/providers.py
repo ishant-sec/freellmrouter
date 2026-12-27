@@ -1,4 +1,4 @@
-"""Registry of Free-Tier OpenAI-Compatible LLM Providers."""
+"""Registry of 14 Free-Tier OpenAI-Compatible LLM Providers."""
 
 from dataclasses import dataclass
 from typing import Dict, List
@@ -42,13 +42,21 @@ PROVIDERS: Dict[str, ProviderConfig] = {
         env_var="GEMINI_API_KEY",
         priority=3,
     ),
+    "sambanova": ProviderConfig(
+        id="sambanova",
+        name="SambaNova",
+        base_url="https://api.sambanova.ai/v1",
+        default_model="Meta-Llama-3.3-70B-Instruct",
+        env_var="SAMBANOVA_API_KEY",
+        priority=4,
+    ),
     "cohere": ProviderConfig(
         id="cohere",
         name="Cohere",
         base_url="https://api.cohere.ai/compatibility/v1",
         default_model="command-r-plus",
         env_var="COHERE_API_KEY",
-        priority=4,
+        priority=5,
     ),
     "openrouter": ProviderConfig(
         id="openrouter",
@@ -56,7 +64,15 @@ PROVIDERS: Dict[str, ProviderConfig] = {
         base_url="https://openrouter.ai/api/v1",
         default_model="meta-llama/llama-3.3-70b-instruct:free",
         env_var="OPENROUTER_API_KEY",
-        priority=5,
+        priority=6,
+    ),
+    "github": ProviderConfig(
+        id="github",
+        name="GitHub Models",
+        base_url="https://models.inference.ai.azure.com",
+        default_model="gpt-4o-mini",
+        env_var="GITHUB_TOKEN",
+        priority=7,
     ),
     "nvidia": ProviderConfig(
         id="nvidia",
@@ -64,7 +80,15 @@ PROVIDERS: Dict[str, ProviderConfig] = {
         base_url="https://integrate.api.nvidia.com/v1",
         default_model="meta/llama-3.1-70b-instruct",
         env_var="NVIDIA_API_KEY",
-        priority=6,
+        priority=8,
+    ),
+    "huggingface": ProviderConfig(
+        id="huggingface",
+        name="HuggingFace Router",
+        base_url="https://router.huggingface.co/v1",
+        default_model="Qwen/Qwen2.5-72B-Instruct",
+        env_var="HF_TOKEN",
+        priority=9,
     ),
     "mistral": ProviderConfig(
         id="mistral",
@@ -72,7 +96,31 @@ PROVIDERS: Dict[str, ProviderConfig] = {
         base_url="https://api.mistral.ai/v1",
         default_model="mistral-small-latest",
         env_var="MISTRAL_API_KEY",
-        priority=7,
+        priority=10,
+    ),
+    "together": ProviderConfig(
+        id="together",
+        name="Together AI",
+        base_url="https://api.together.xyz/v1",
+        default_model="meta-llama/Llama-3.3-70B-Instruct-Turbo-Free",
+        env_var="TOGETHER_API_KEY",
+        priority=11,
+    ),
+    "deepseek": ProviderConfig(
+        id="deepseek",
+        name="DeepSeek",
+        base_url="https://api.deepseek.com/v1",
+        default_model="deepseek-chat",
+        env_var="DEEPSEEK_API_KEY",
+        priority=12,
+    ),
+    "cloudflare": ProviderConfig(
+        id="cloudflare",
+        name="Cloudflare Workers AI",
+        base_url="https://api.cloudflare.com/client/v4/accounts/ACCOUNT_ID/ai/v1",
+        default_model="@cf/meta/llama-3.1-8b-instruct",
+        env_var="CLOUDFLARE_API_TOKEN",
+        priority=13,
     ),
     "ollama": ProviderConfig(
         id="ollama",

@@ -1,9 +1,10 @@
-"""OpenAI-compatible /v1 HTTP Server + Built-in Gateway Dashboard."""
+"""OpenAI & Anthropic-compatible /v1 HTTP Server + Interactive Gateway Dashboard."""
 
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
 from typing import Optional
 
+from .providers import PROVIDERS
 from .router import SmartRouter
 
 DASHBOARD_HTML = """<!DOCTYPE html>
@@ -11,48 +12,63 @@ DASHBOARD_HTML = """<!DOCTYPE html>
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>FreeLLMRouter — OpenAI-Compatible /v1 Gateway</title>
+<title>FreeLLMRouter — OpenAI &amp; Claude /v1 Gateway</title>
 <style>
-  :root { --bg:#0b0f17; --surf:#121927; --surf2:#0d131f; --border:rgba(255,255,255,0.1); --text:#f8fafc; --muted:#94a3b8; --accent:#f97316; --cyan:#22d3ee; --ok:#4ade80; --warn:#fbbf24; }
+  :root { --bg:#0b0f17; --surf:#121927; --surf2:#0d131f; --border:rgba(255,255,255,0.1); --text:#f8fafc; --muted:#94a3b8; --accent:#f97316; --cyan:#22d3ee; --ok:#4ade80; --warn:#fbbf24; --bad:#f87171; }
   * { box-sizing:border-box; margin:0; padding:0; }
   body { background:var(--bg); color:var(--text); font-family:system-ui,sans-serif; padding:28px 20px; line-height:1.5; }
-  .wrap { max-width:1040px; margin:0 auto; display:flex; flex-direction:column; gap:20px; }
+  .wrap { max-width:1100px; margin:0 auto; display:flex; flex-direction:column; gap:20px; }
   .head { display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:12px; }
-  h1 { font-size:1.6rem; }
+  h1 { font-size:1.65rem; }
   .badge { font-family:monospace; font-size:0.75rem; background:rgba(34,211,238,0.12); color:var(--cyan); padding:4px 10px; border-radius:6px; }
-  .stats { display:grid; grid-template-columns:repeat(auto-fit,minmax(180px,1fr)); gap:14px; }
+  .stats { display:grid; grid-template-columns:repeat(auto-fit,minmax(190px,1fr)); gap:14px; }
   .card { background:var(--surf); border:1px solid var(--border); border-radius:12px; padding:18px; }
-  .stat-val { font-size:1.8rem; font-weight:700; color:var(--cyan); }
-  .stat-lbl { font-size:0.8rem; color:var(--muted); text-transform:uppercase; }
-  table { width:100%; border-collapse:collapse; font-size:0.88rem; }
+  .stat-val { font-size:1.75rem; font-weight:700; color:var(--cyan); }
+  .stat-lbl { font-size:0.75rem; color:var(--muted); text-transform:uppercase; letter-spacing:0.06em; }
+  table { width:100%; border-collapse:collapse; font-size:0.86rem; }
   th, td { text-align:left; padding:10px 8px; border-bottom:1px solid var(--border); }
-  th { color:var(--muted); font-size:0.75rem; text-transform:uppercase; }
+  th { color:var(--muted); font-size:0.74rem; text-transform:uppercase; }
   .st-healthy { color:var(--ok); font-weight:600; }
   .st-cooldown { color:var(--warn); font-weight:600; }
   .st-unconfigured { color:var(--muted); }
-  pre { background:var(--surf2); border:1px solid var(--border); padding:14px; border-radius:8px; overflow-x:auto; font-size:0.82rem; color:#cbd5e1; }
-  .row { display:flex; gap:10px; margin-top:10px; }
-  input { flex:1; background:var(--surf2); border:1px solid var(--border); color:#fff; padding:10px 12px; border-radius:8px; }
-  button { background:var(--accent); color:#fff; border:none; padding:10px 18px; border-radius:8px; font-weight:700; cursor:pointer; }
+  pre { background:var(--surf2); border:1px solid var(--border); padding:14px; border-radius:8px; overflow-x:auto; font-size:0.8rem; color:#cbd5e1; }
+  .row { display:flex; flex-wrap:wrap; gap:10px; margin-top:10px; }
+  input, select { background:var(--surf2); border:1px solid var(--border); color:#fff; padding:10px 12px; border-radius:8px; font-size:0.88rem; }
+  input { flex:1; min-width:180px; }
+  button { background:var(--accent); color:#fff; border:none; padding:10px 16px; border-radius:8px; font-weight:700; cursor:pointer; }
+  button.sec { background:var(--surf2); border:1px solid var(--border); color:var(--text); font-weight:600; }
+  button.del { background:rgba(248,113,113,0.16); color:var(--bad); padding:5px 10px; font-size:0.76rem; }
 </style>
 </head>
 <body>
 <div class="wrap">
   <div class="head">
-    <div><span class="badge">OPENAI /v1 GATEWAY</span><h1>FreeLLMRouter</h1></div>
-    <button onclick="refresh()">Refresh Stats</button>
+    <div><span class="badge">OPENAI + ANTHROPIC /v1 GATEWAY</span><h1>FreeLLMRouter</h1></div>
+    <button class="sec" onclick="refresh()">Refresh Stats</button>
   </div>
 
   <div class="stats">
     <div class="card"><div class="stat-lbl">Total Requests</div><div class="stat-val" id="m-req">0</div></div>
     <div class="card"><div class="stat-lbl">Auto Failovers</div><div class="stat-val" id="m-fail">0</div></div>
-    <div class="card"><div class="stat-lbl">Endpoint</div><div class="stat-val" style="font-size:1rem;padding-top:8px">/v1/chat/completions</div></div>
+    <div class="card"><div class="stat-lbl">Tokens Routed</div><div class="stat-val" id="m-tok">0</div></div>
+    <div class="card"><div class="stat-lbl">Endpoints</div><div class="stat-val" style="font-size:0.95rem;padding-top:8px">/v1/chat/completions<br>/v1/messages (Claude)</div></div>
   </div>
 
   <div class="card">
-    <h3 style="margin-bottom:12px">Provider Health &amp; Routing Priority</h3>
+    <h3 style="margin-bottom:6px">Add API Key to Encrypted Vault</h3>
+    <p style="font-size:0.84rem;color:var(--muted);margin-bottom:8px">Keys are encrypted locally in <code>~/.freellmrouter/vault.json</code>.</p>
+    <div class="row">
+      <select id="key-provider"></select>
+      <input id="key-value" type="password" placeholder="Paste API key (e.g. gsk_..., AIza..., hf_...)" />
+      <button onclick="saveKey()">Save Key</button>
+    </div>
+    <div id="key-msg" style="font-size:0.82rem;color:var(--ok);margin-top:8px"></div>
+  </div>
+
+  <div class="card" style="overflow-x:auto">
+    <h3 style="margin-bottom:12px">14 Free Providers &amp; Routing Priority</h3>
     <table>
-      <thead><tr><th>Provider</th><th>Default Model</th><th>Status</th><th>Req / OK / Fail</th><th>Avg Latency</th></tr></thead>
+      <thead><tr><th>Provider</th><th>Default Model</th><th>Status</th><th>Req / OK / Fail</th><th>Tokens</th><th>Latency</th><th>Action</th></tr></thead>
       <tbody id="prov-body"></tbody>
     </table>
   </div>
@@ -65,6 +81,13 @@ DASHBOARD_HTML = """<!DOCTYPE html>
     </div>
     <pre id="test-out" style="margin-top:12px">Click "Send Test" to test smart routing...</pre>
   </div>
+
+  <div class="card">
+    <h3 style="margin-bottom:8px">Connect Claude Code / OpenAI SDK</h3>
+    <pre>export ANTHROPIC_BASE_URL="http://127.0.0.1:8080"
+export ANTHROPIC_AUTH_TOKEN="local"
+claude</pre>
+  </div>
 </div>
 <script>
 async function refresh() {
@@ -72,15 +95,50 @@ async function refresh() {
   const data = await res.json();
   document.getElementById('m-req').textContent = data.total_requests;
   document.getElementById('m-fail').textContent = data.total_failovers;
+  document.getElementById('m-tok').textContent = (data.total_tokens || 0).toLocaleString();
+
+  const sel = document.getElementById('key-provider');
+  if (!sel.options.length) {
+    data.providers.filter(p => p.id !== 'ollama').forEach(p => {
+      const opt = document.createElement('option');
+      opt.value = p.id;
+      opt.textContent = p.name + ' (' + p.id + ')';
+      sel.appendChild(opt);
+    });
+  }
+
   document.getElementById('prov-body').innerHTML = data.providers.map(p => `
     <tr>
       <td><strong>${p.name}</strong> <span style="color:#94a3b8">(${p.id})</span></td>
-      <td style="font-family:monospace;font-size:0.8rem">${p.default_model}</td>
+      <td style="font-family:monospace;font-size:0.78rem">${p.default_model}</td>
       <td class="st-${p.state}">${p.state.toUpperCase()}</td>
       <td>${p.requests} / ${p.successes} / ${p.failures}</td>
+      <td>${(p.total_tokens || 0).toLocaleString()}</td>
       <td>${p.avg_latency_ms} ms</td>
+      <td>${p.state !== 'unconfigured' && p.id !== 'ollama' ? `<button class="del" onclick="delKey('${p.id}')">Remove</button>` : '-'}</td>
     </tr>`).join('');
 }
+
+async function saveKey() {
+  const provider = document.getElementById('key-provider').value;
+  const api_key = document.getElementById('key-value').value.trim();
+  if (!api_key) return;
+  const res = await fetch('/api/keys', {
+    method: 'POST',
+    headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify({ provider, api_key })
+  });
+  const d = await res.json();
+  document.getElementById('key-value').value = '';
+  document.getElementById('key-msg').textContent = d.message || 'Saved!';
+  refresh();
+}
+
+async function delKey(provider) {
+  await fetch('/api/keys/' + encodeURIComponent(provider), { method: 'DELETE' });
+  refresh();
+}
+
 async function testChat() {
   const prompt = document.getElementById('test-prompt').value;
   const out = document.getElementById('test-out');
@@ -160,7 +218,7 @@ def make_handler(router: SmartRouter):
     class RouterHandler(BaseHTTPRequestHandler):
         def _send_cors(self) -> None:
             self.send_header("Access-Control-Allow-Origin", "*")
-            self.send_header("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
+            self.send_header("Access-Control-Allow-Methods", "GET, POST, DELETE, OPTIONS")
             self.send_header("Access-Control-Allow-Headers", "Content-Type, Authorization, x-api-key, anthropic-version")
 
         def _send_json(self, status: int, payload: dict) -> None:
@@ -192,6 +250,14 @@ def make_handler(router: SmartRouter):
             else:
                 self._send_json(404, {"error": {"message": "Not found"}})
 
+        def do_DELETE(self) -> None:
+            if self.path.startswith("/api/keys/"):
+                pid = self.path.split("/api/keys/", 1)[1].strip("/")
+                removed = router.vault.remove_key(pid)
+                self._send_json(200, {"removed": removed, "provider": pid})
+            else:
+                self._send_json(404, {"error": {"message": "Not found"}})
+
         def do_POST(self) -> None:
             length = int(self.headers.get("Content-Length", "0"))
             raw = self.rfile.read(length) if length > 0 else b"{}"
@@ -201,7 +267,15 @@ def make_handler(router: SmartRouter):
                 self._send_json(400, {"error": {"message": "Invalid JSON body"}})
                 return
 
-            if self.path == "/v1/chat/completions":
+            if self.path == "/api/keys":
+                pid = str(req_json.get("provider", "")).lower()
+                key = str(req_json.get("api_key", "")).strip()
+                if pid not in PROVIDERS or not key:
+                    self._send_json(400, {"error": {"message": "Valid provider and api_key required"}})
+                    return
+                router.vault.set_key(pid, key)
+                self._send_json(200, {"ok": True, "message": f"Encrypted key saved for {pid}!"})
+            elif self.path == "/v1/chat/completions":
                 status, resp_json = router.route_chat(req_json)
                 self._send_json(status, resp_json)
             elif self.path == "/v1/messages":
