@@ -6,6 +6,7 @@ from typing import Optional
 
 from .providers import PROVIDERS
 from .router import SmartRouter
+from .updater import apply_update, check_for_update
 
 DASHBOARD_HTML = """<!DOCTYPE html>
 <html lang="en">
@@ -151,6 +152,7 @@ DASHBOARD_HTML = """<!DOCTYPE html>
   </div>
   <div class="top-right">
     <button class="icon-btn" id="sync-btn" onclick="toggleAutoSync()">● Auto-sync: ON</button>
+    <button class="icon-btn" id="upd-btn" onclick="runUpdate()">↻ Update</button>
     <button class="kbd-btn" onclick="openPalette()">🔍 Ctrl K</button>
     <button class="icon-btn" id="copy-url-btn" onclick="copyText(location.origin + '/v1', this)">/v1 URL</button>
     <button class="icon-btn" id="theme-btn" onclick="toggleTheme()">🌙 Dark</button>
@@ -668,6 +670,20 @@ function toggleAutoSync() {
   if (btn) btn.textContent = autoSync ? '● Auto-sync: ON' : '○ Auto-sync: OFF';
 }
 
+async function runUpdate() {
+  const btn = document.getElementById('upd-btn');
+  if (btn) btn.textContent = 'Updating...';
+  try {
+    const res = await fetch('/api/update', { method:'POST', headers:{'Content-Type':'application/json'}, body:'{}' });
+    const data = await res.json();
+    if (btn) btn.textContent = data.updated ? '✓ Updated!' : '✓ Up to date';
+    setTimeout(() => { if (btn) btn.textContent = '↻ Update'; }, 2500);
+    if (data.updated) refresh();
+  } catch (e) {
+    if (btn) btn.textContent = '↻ Update';
+  }
+}
+
 function toggleModFilter(kind, btn) {
   if (kind === 'vision') modVision = !modVision;
   if (kind === 'tools') modTools = !modTools;
@@ -1164,6 +1180,8 @@ def make_handler(router: SmartRouter):
                 self.wfile.write(body)
             elif self.path == "/health":
                 self._send_json(200, router.health_snapshot())
+            elif self.path == "/api/update":
+                self._send_json(200, check_for_update())
             elif self.path == "/v1/models":
                 self._send_json(200, router.list_models())
             else:
@@ -1190,7 +1208,9 @@ def make_handler(router: SmartRouter):
                 self._send_json(400, {"error": {"message": "Invalid JSON body"}})
                 return
 
-            if self.path == "/api/keys":
+            if self.path == "/api/update":
+                self._send_json(200, apply_update())
+            elif self.path == "/api/keys":
                 pid = str(req_json.get("provider", "")).lower()
                 key = str(req_json.get("api_key", "")).strip()
                 if pid not in PROVIDERS or not key:
