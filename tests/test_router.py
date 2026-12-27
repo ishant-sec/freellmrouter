@@ -134,6 +134,24 @@ class TestFreeLLMRouter(unittest.TestCase):
             self.assertIn("[DONE]", joined)
             self.assertEqual(router.stats["cerebras"].successes, 1)
 
+    def test_doctor_and_gateway_key(self):
+        from freellmrouter.cli import run_doctor
+        with tempfile.TemporaryDirectory() as tmp:
+            v = KeyVault(path=Path(tmp) / "vault.json", passphrase="test")
+            v.set_key("groq", "gsk_ok")
+            v.set_key("__gateway__", "sk-flr-123456")
+
+            def fake_http(url, headers, payload, timeout):
+                if "groq.com" in url:
+                    return 200, {"choices": [{"message": {"content": "ok"}}]}
+                return 401, {"error": {"message": "bad"}}
+
+            r = SmartRouter(vault=v, http_caller=fake_http)
+            res = run_doctor(r)
+            groq_res = [x for x in res if x["id"] == "groq"][0]
+            self.assertEqual(groq_res["status"], "OK")
+            self.assertEqual(v.get_key("__gateway__"), "sk-flr-123456")
+
 
 if __name__ == "__main__":
     unittest.main()

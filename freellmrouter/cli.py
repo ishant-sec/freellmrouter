@@ -72,6 +72,11 @@ def build_parser() -> argparse.ArgumentParser:
     p_conn.add_argument("agent", help="Agent ID (run `freellmrouter agents` to list all 23)")
     p_conn.add_argument("--port", type=int, default=8080, help="Gateway port (default: 8080)")
 
+    sub.add_parser("doctor", help="Live-test all configured API keys, latency, and remaining balance")
+
+    p_gw = sub.add_parser("gateway-key", help="Manage Unified Gateway Key (sk-flr-...) for LAN/remote protection")
+    p_gw.add_argument("action", nargs="?", default="show", choices=["generate", "show", "clear"], help="Action: generate, show, or clear")
+
     return parser
 
 
@@ -144,6 +149,31 @@ def main(argv: Optional[List[str]] = None) -> int:
         print("\n3. Connect on Windows PowerShell:")
         for line in win_cmd.splitlines():
             print(f"   {line}")
+    elif args.command == "doctor":
+        r = SmartRouter(vault=vault)
+        results = run_doctor(r)
+        if not results:
+            print("[!] No configured cloud/local keys found. Add one with `add-key <provider> <key>`.")
+            return 0
+        print("=== FreeLLMRouter Doctor (Live Key Check) ===")
+        for item in results:
+            print(f"  {item['id']:<14} | {item['status']:<16} | {item['latency_ms']:>6} ms | bal: {item['balance']}")
+    elif args.command == "gateway-key":
+        import secrets
+        if args.action == "generate":
+            gk = "sk-flr-" + secrets.token_hex(16)
+            vault.set_key("__gateway__", gk)
+            print(f"[+] Generated Unified Gateway Key: {gk}")
+            print("    Use this key in your apps/phone over LAN (`--host 0.0.0.0`).")
+        elif args.action == "clear":
+            vault.remove_key("__gateway__")
+            print("[+] Unified Gateway Key cleared (gateway is now open locally).")
+        else:
+            gk = vault.get_key("__gateway__")
+            if gk:
+                print(f"[+] Unified Gateway Key: {gk}")
+            else:
+                print("[*] No Unified Gateway Key set. Run `gateway-key generate` to create one.")
     elif args.command == "add-key":
         vault.set_key(args.provider, args.api_key)
         print(f"[+] Encrypted and saved API key for '{args.provider}' in {vault.path}")
@@ -161,6 +191,37 @@ def main(argv: Optional[List[str]] = None) -> int:
         for p in ordered_providers():
             print(f"  {p.id:<12} | {p.default_model:<42} | {p.base_url}")
     return 0
+
+
+def run_doctor(router: SmartRouter) -> List[dict]:
+    """Live-probe every configured provider and return status, latency, and remaining balance."""
+    results: List[dict] = []
+    for p in router.all_providers():
+        keys = router.vault.get_keys(p.id, p.env_var)
+        if p.requires_key and not keys:
+            continue
+        api_key = keys[0] if keys else "ollama"
+        t0 = time.perf_counter()
+        url = f"{p.base_url.rstrip('/')}/chat/completions"
+        headers = {"Content-Type": "application/json", "Authorization": f"Bearer {api_key}", "User-Agent": "FreeLLMRouter-Doctor/1.3"}
+        payload = {"model": p.default_model, "messages": [{"role": "user", "content": "hi"}], "max_tokens": 1, "stream": False}
+        try:
+            code, data = router.http_caller(url, headers, payload, 10.0)
+            ms = round((time.perf_counter() - t0) * 1000.0, 1)
+            if 200 <= code < 300:
+                status = "OK"
+            elif code == 429:
+                status = "RATE_LIMITED"
+            elif code in (401, 403):
+                status = "INVALID_KEY"
+            else:
+                status = f"HTTP_{code}"
+        except Exception as exc:
+            ms = round((time.perf_counter() - t0) * 1000.0, 1)
+            status = f"ERR ({str(exc)[:18]})"
+        rem = max(0, p.monthly_token_limit - router.stats[p.id].total_tokens)
+        results.append({"id": p.id, "status": status, "latency_ms": ms, "balance": f"{rem:,} tok"})
+    return results
 
 
 if __name__ == "__main__":

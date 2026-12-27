@@ -1439,6 +1439,20 @@ def make_handler(router: SmartRouter):
             self._send_cors()
             self.end_headers()
 
+        def _check_gateway_auth(self) -> bool:
+            gw_key = router.vault.get_key("__gateway__")
+            if not gw_key:
+                return True
+            if self.headers.get("X-Playground-Local") == "1":
+                return True
+            auth = self.headers.get("Authorization") or ""
+            xkey = self.headers.get("x-api-key") or ""
+            token = auth[7:].strip() if auth.lower().startswith("bearer ") else auth.strip()
+            if token == gw_key or xkey == gw_key:
+                return True
+            self._send_json(401, {"error": {"message": "Invalid or missing Unified Gateway Key (sk-flr-...)", "type": "unauthorized"}})
+            return False
+
         def do_GET(self) -> None:
             if self.path == "/" or self.path.startswith("/?"):
                 body = DASHBOARD_HTML.encode("utf-8")
@@ -1451,7 +1465,12 @@ def make_handler(router: SmartRouter):
                 self._send_json(200, router.health_snapshot())
             elif self.path == "/api/update":
                 self._send_json(200, check_for_update())
+            elif self.path == "/api/gateway-key":
+                gk = router.vault.get_key("__gateway__")
+                self._send_json(200, {"enabled": bool(gk), "key": gk or ""})
             elif self.path == "/v1/models":
+                if not self._check_gateway_auth():
+                    return
                 self._send_json(200, router.list_models())
             else:
                 self._send_json(404, {"error": {"message": "Not found"}})
@@ -1475,6 +1494,18 @@ def make_handler(router: SmartRouter):
                 req_json = json.loads(raw.decode("utf-8"))
             except json.JSONDecodeError:
                 self._send_json(400, {"error": {"message": "Invalid JSON body"}})
+                return
+
+            if self.path == "/api/gateway-key":
+                import secrets
+                act = str(req_json.get("action", "generate")).lower()
+                if act == "clear":
+                    router.vault.remove_key("__gateway__")
+                    self._send_json(200, {"enabled": False, "key": ""})
+                else:
+                    gk = "sk-flr-" + secrets.token_hex(16)
+                    router.vault.set_key("__gateway__", gk)
+                    self._send_json(200, {"enabled": True, "key": gk})
                 return
 
             if self.path == "/api/update":
@@ -1550,6 +1581,8 @@ def make_handler(router: SmartRouter):
                         router.request_log = router.request_log[-100:]
                     self._send_json(200, {"ok": True, "live": False, "summary": "✓ Gateway OK"})
             elif self.path == "/v1/chat/completions":
+                if not self._check_gateway_auth():
+                    return
                 agent_hdr = self.headers.get("X-Agent") or ""
                 if not agent_hdr:
                     ua = (self.headers.get("User-Agent") or "").lower()
@@ -1571,6 +1604,8 @@ def make_handler(router: SmartRouter):
                     status, resp_json = router.route_chat(req_json)
                     self._send_json(status, resp_json)
             elif self.path == "/v1/messages":
+                if not self._check_gateway_auth():
+                    return
                 oa_req = anthropic_to_openai(req_json)
                 oa_req["_agent"] = self.headers.get("X-Agent") or "Claude Code"
                 status, resp_json = router.route_chat(oa_req)
