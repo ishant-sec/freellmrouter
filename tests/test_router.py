@@ -69,11 +69,6 @@ class TestFreeLLMRouter(unittest.TestCase):
             health = router.health_snapshot()
             self.assertEqual(health["status"], "ok")
 
-
-if __name__ == "__main__":
-    unittest.main()
-
-
     def test_anthropic_claude_code_translation(self):
         from freellmrouter.server import anthropic_to_openai, openai_to_anthropic
 
@@ -94,3 +89,7 @@ if __name__ == "__main__":
         )
         self.assertEqual(ant["type"], "message")
         self.assertEqual(ant["content"][0]["text"], "Hello!")
+
+
+if __name__ == "__main__":
+    unittest.main()
