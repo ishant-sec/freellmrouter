@@ -12,14 +12,17 @@ from typing import List, Optional
 from .providers import PROVIDERS, ordered_providers
 from .router import SmartRouter
 from .server import run_server
-from .updater import apply_update, check_for_update
+from .updater import apply_update, check_for_update, restart_process, start_auto_update_loop
 from .vault import KeyVault
 
 
-def _auto_update_bg() -> None:
-    res = apply_update()
+def _startup_auto_update() -> None:
+    res = apply_update(timeout=5.0)
     if res.get("updated"):
-        print(f"[+] Auto-update: {res['message']} (restart to apply code changes)")
+        print(f"[+] Auto-update: {res['message']} Reloading with latest code...")
+        restart_process(delay=0.1)
+        time.sleep(2.0)
+    start_auto_update_loop(interval_seconds=300)
 
 
 def _open_desktop_window(url: str) -> None:
@@ -74,11 +77,11 @@ def main(argv: Optional[List[str]] = None) -> int:
 
     if args.command == "serve":
         if not args.no_auto_update:
-            threading.Thread(target=_auto_update_bg, daemon=True).start()
+            _startup_auto_update()
         run_server(host=args.host, port=args.port, router=SmartRouter(vault=vault))
     elif args.command == "desktop":
         if not args.no_auto_update:
-            threading.Thread(target=_auto_update_bg, daemon=True).start()
+            _startup_auto_update()
         url = f"http://{args.host}:{args.port}/"
         threading.Thread(target=_open_desktop_window, args=(url,), daemon=True).start()
         run_server(host=args.host, port=args.port, router=SmartRouter(vault=vault))

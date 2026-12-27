@@ -748,9 +748,12 @@ async function runUpdate() {
   try {
     const res = await fetch('/api/update', { method:'POST', headers:{'Content-Type':'application/json'}, body:'{}' });
     const data = await res.json();
-    if (btn) btn.textContent = data.updated ? '✓ Updated!' : '✓ Up to date';
-    setTimeout(() => { if (btn) btn.textContent = '↻ Update'; }, 2500);
-    if (data.updated) refresh();
+    if (btn) btn.textContent = data.updated ? '✓ Reloading...' : '✓ Up to date';
+    if (data.updated) {
+      setTimeout(() => location.reload(), 1200);
+    } else {
+      setTimeout(() => { if (btn) btn.textContent = '↻ Update'; }, 2500);
+    }
   } catch (e) {
     if (btn) btn.textContent = '↻ Update';
   }
@@ -1434,7 +1437,10 @@ def make_handler(router: SmartRouter):
                 return
 
             if self.path == "/api/update":
-                self._send_json(200, apply_update())
+                res = apply_update()
+                self._send_json(200, res)
+                if res.get("updated"):
+                    restart_process(delay=0.6)
             elif self.path == "/api/keys":
                 pid = str(req_json.get("provider", "")).lower()
                 key = str(req_json.get("api_key", "")).strip()
