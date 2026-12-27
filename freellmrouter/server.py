@@ -1719,6 +1719,13 @@ def make_handler(router: SmartRouter):
                     self._send_json(400, {"error": {"message": "Missing agent id"}})
                     return
                 self._send_json(200, remove_agent_config(aid))
+            elif self.path == "/api/agents/install":
+                from .agent_setup import install_agent_cli
+                aid = str(req_json.get("id", "")).strip().lower()
+                if not aid:
+                    self._send_json(400, {"error": {"message": "Missing agent id"}})
+                    return
+                self._send_json(200, install_agent_cli(aid))
             elif self.path == "/v1/chat/completions":
                 if not self._check_gateway_auth():
                     return

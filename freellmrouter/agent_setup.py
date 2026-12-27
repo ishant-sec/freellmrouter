@@ -5,9 +5,10 @@ from __future__ import annotations
 import json
 import os
 import shutil
+import subprocess
 import time
 from pathlib import Path
-from typing import Any, Dict
+from typing import Any, Dict, List
 
 
 AGENT_DOCS: Dict[str, str] = {
@@ -34,6 +35,25 @@ AGENT_DOCS: Dict[str, str] = {
     "dyad": "https://www.dyad.sh/docs",
     "cursor": "https://docs.cursor.com/",
     "generic": "https://platform.openai.com/docs/api-reference",
+}
+
+AGENT_CLI_INFO: Dict[str, Dict[str, Any]] = {
+    "claude": {"bin": "claude", "install_cmd": "npm install -g @anthropic-ai/claude-code", "args": ["npm", "install", "-g", "@anthropic-ai/claude-code"]},
+    "opencode": {"bin": "opencode", "install_cmd": "npm install -g opencode-ai", "args": ["npm", "install", "-g", "opencode-ai"]},
+    "codex": {"bin": "codex", "install_cmd": "npm install -g @openai/codex", "args": ["npm", "install", "-g", "@openai/codex"]},
+    "aider": {"bin": "aider", "install_cmd": "pip install aider-chat", "args": ["pip", "install", "aider-chat"]},
+    "qwen": {"bin": "qwen", "install_cmd": "npm install -g @qwen-code/qwen-code", "args": ["npm", "install", "-g", "@qwen-code/qwen-code"]},
+    "crush": {"bin": "crush", "install_cmd": "go install github.com/charmbracelet/crush@latest", "args": ["go", "install", "github.com/charmbracelet/crush@latest"]},
+    "openclaw": {"bin": "openclaw", "install_cmd": "npm install -g openclaw", "args": ["npm", "install", "-g", "openclaw"]},
+    "pi": {"bin": "pi", "install_cmd": "npm install -g @mariozechner/pi-coding-agent", "args": ["npm", "install", "-g", "@mariozechner/pi-coding-agent"]},
+    "goose": {"bin": "goose", "install_cmd": "https://block.github.io/goose/", "args": []},
+    "deepseek-harness": {"bin": "deepseek-harness", "install_cmd": "", "args": []},
+    "mimo": {"bin": "mimo", "install_cmd": "", "args": []},
+    "atomcode": {"bin": "atomcode", "install_cmd": "", "args": []},
+    "hermes": {"bin": "hermes", "install_cmd": "https://github.com/NousResearch/hermes-agent", "args": []},
+    "reasonix": {"bin": "reasonix", "install_cmd": "", "args": []},
+    "zcode": {"bin": "zcode", "install_cmd": "", "args": []},
+    "zero": {"bin": "zero", "install_cmd": "", "args": []},
 }
 
 
@@ -324,16 +344,57 @@ def remove_agent_config(agent_id: str) -> Dict[str, Any]:
     }
 
 
+def install_agent_cli(agent_id: str, timeout: float = 120.0) -> Dict[str, Any]:
+    """Install the agent's CLI via npm/pip/go if supported."""
+    aid = agent_id.strip().lower()
+    info = AGENT_CLI_INFO.get(aid) or {}
+    args: List[str] = list(info.get("args") or [])
+    if not args:
+        return {
+            "ok": False,
+            "agent_id": aid,
+            "message": info.get("install_cmd") or "No automatic installer available for this tool; use Playground or VS Code extension.",
+        }
+    tool = args[0]
+    if not shutil.which(tool):
+        return {
+            "ok": False,
+            "agent_id": aid,
+            "message": f"'{tool}' is not installed on PATH. Install {tool} first, then run: {info.get('install_cmd', '')}",
+        }
+    try:
+        proc = subprocess.run(
+            args,
+            capture_output=True,
+            text=True,
+            timeout=timeout,
+            shell=(os.name == "nt"),
+        )
+        installed = bool(shutil.which(info["bin"]))
+        if proc.returncode == 0:
+            return {"ok": True, "agent_id": aid, "cli_installed": installed, "message": f"Installed {info['bin']}!"}
+        err = (proc.stderr or proc.stdout or "Install failed").strip().splitlines()[-1][:180]
+        return {"ok": False, "agent_id": aid, "cli_installed": installed, "message": err}
+    except Exception as exc:
+        return {"ok": False, "agent_id": aid, "cli_installed": False, "message": str(exc)}
+
+
 def get_agent_setup_info(agent_id: str, gateway_url: str = "http://127.0.0.1:8080") -> Dict[str, Any]:
     aid = agent_id.strip().lower()
     root_url = gateway_url.rstrip("/")
     if root_url.endswith("/v1"):
         root_url = root_url[:-3]
     path = get_agent_config_path(aid)
+    cli_meta = AGENT_CLI_INFO.get(aid) or {}
+    cli_bin = cli_meta.get("bin", "")
     return {
         "agent_id": aid,
         "config_path": str(path),
         "exists": _is_configured_for_router(path, root_url),
+        "cli_bin": cli_bin,
+        "cli_installed": bool(shutil.which(cli_bin)) if cli_bin else True,
+        "install_cmd": cli_meta.get("install_cmd", ""),
+        "can_auto_install": bool(cli_meta.get("args")),
         "cli_cmd": f"python -m freellmrouter connect {aid} --apply --url {root_url}",
         "docs_url": AGENT_DOCS.get(aid, "https://github.com/parjapatuishant-lgtm/freellmrouter"),
     }

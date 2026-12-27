@@ -73,6 +73,7 @@ def build_parser() -> argparse.ArgumentParser:
     p_conn.add_argument("--port", type=int, default=8080, help="Gateway port (default: 8080)")
     p_conn.add_argument("--url", default="", help="Override gateway base URL (e.g. http://127.0.0.1:8080)")
     p_conn.add_argument("--apply", action="store_true", help="Write backup-safe config file directly on this machine")
+    p_conn.add_argument("--install", action="store_true", help="Install the agent CLI (if supported via npm/pip/go)")
 
     sub.add_parser("doctor", help="Live-test all configured API keys, latency, and remaining balance")
 
@@ -135,7 +136,7 @@ def main(argv: Optional[List[str]] = None) -> int:
             print(f"  {aid:<18} | {cat:<14} | {name}")
         print("\nRun: python3 -m freellmrouter connect <agent>   (e.g. connect claude)")
     elif args.command == "connect":
-        from .agent_setup import apply_agent_config
+        from .agent_setup import apply_agent_config, get_agent_setup_info, install_agent_cli
 
         aid = args.agent.lower()
         if aid not in AGENT_GUIDES:
@@ -145,14 +146,27 @@ def main(argv: Optional[List[str]] = None) -> int:
         base = (args.url.strip().rstrip("/") if args.url else f"http://127.0.0.1:{args.port}")
         if base.endswith("/v1"):
             base = base[:-3]
+        if args.install:
+            print(f"[*] Installing {name} CLI...")
+            ires = install_agent_cli(aid)
+            print(f"[{'+' if ires.get('ok') else '!'}] {ires.get('message')}")
+            if not args.apply:
+                return 0 if ires.get("ok") else 1
         if args.apply:
             gw_key = vault.get_key("__gateway__") or "freellmrouter"
             res = apply_agent_config(aid, gateway_url=base, api_key=gw_key)
+            info = get_agent_setup_info(aid, gateway_url=base)
             print(f"[+] {name} configuration saved!")
             print(f"    Config file : {res['config_path']}")
             if res.get("backup_path"):
                 print(f"    Backup saved: {res['backup_path']}")
             print(f"    Gateway URL : {base}/v1")
+            if info.get("cli_bin") and not info.get("cli_installed"):
+                icmd = info.get("install_cmd") or info.get("docs_url")
+                print(f"[!] '{info['cli_bin']}' CLI is not installed yet. Install it with:")
+                print(f"    {icmd}")
+                if info.get("can_auto_install"):
+                    print(f"    (Or run: python -m freellmrouter connect {aid} --install --apply)")
             return 0
         unix_cmd, win_cmd = fn(f"{base}/v1", base)
         print(f"=== Connect {name} ({cat}) to FreeLLMRouter ===")
