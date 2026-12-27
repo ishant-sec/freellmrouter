@@ -7,7 +7,6 @@ from typing import Optional
 from .providers import PROVIDERS
 from .router import SmartRouter
 from .updater import apply_update, check_for_update, restart_process
-from .watchdog import RouterWatchdog
 
 DASHBOARD_HTML = """<!DOCTYPE html>
 <html lang="en">
@@ -152,7 +151,6 @@ DASHBOARD_HTML = """<!DOCTYPE html>
     </nav>
   </div>
   <div class="top-right">
-    <button class="icon-btn" id="wd-btn" onclick="checkWatchdog()">🛡️ 24/7 Watchdog</button>
     <button class="icon-btn" id="sync-btn" onclick="toggleAutoSync()">● Auto-sync: ON</button>
     <button class="icon-btn" id="upd-btn" onclick="runUpdate()">↻ Update</button>
     <button class="kbd-btn" onclick="openPalette()">🔍 Ctrl K</button>
@@ -1485,9 +1483,6 @@ def make_handler(router: SmartRouter):
             elif self.path == "/api/gateway-key":
                 gk = router.vault.get_key("__gateway__")
                 self._send_json(200, {"enabled": bool(gk), "key": gk or ""})
-            elif self.path == "/api/watchdog":
-                wd = getattr(router, "watchdog", None)
-                self._send_json(200, wd.snapshot() if wd else {"running": False, "events": []})
             elif self.path == "/v1/models":
                 if not self._check_gateway_auth():
                     return
@@ -1526,12 +1521,6 @@ def make_handler(router: SmartRouter):
                     gk = "sk-flr-" + secrets.token_hex(16)
                     router.vault.set_key("__gateway__", gk)
                     self._send_json(200, {"enabled": True, "key": gk})
-                return
-
-            if self.path == "/api/watchdog/check":
-                wd = getattr(router, "watchdog", None) or RouterWatchdog(router)
-                results = wd.check_once()
-                self._send_json(200, {"ok": True, "results": results, "snapshot": wd.snapshot()})
                 return
 
             if self.path == "/api/update":
@@ -1650,17 +1639,12 @@ def make_handler(router: SmartRouter):
 
 def run_server(host: str = "127.0.0.1", port: int = 8080, router: Optional[SmartRouter] = None) -> None:
     r = router or SmartRouter()
-    wd = RouterWatchdog(r, interval_seconds=300)
-    r.watchdog = wd  # type: ignore[attr-defined]
-    wd.start()
     srv = ThreadingHTTPServer((host, port), make_handler(r))
     print(f"[+] FreeLLMRouter listening on http://{host}:{port}")
     print(f"[+] OpenAI Base URL : http://{host}:{port}/v1")
     print(f"[+] Live Dashboard  : http://{host}:{port}/")
-    print("[+] 24/7 Watchdog   : Active (probing every 5m)")
     try:
         srv.serve_forever()
     except KeyboardInterrupt:
         print("\n[!] Shutting down FreeLLMRouter...")
-        wd.stop()
         srv.server_close()
