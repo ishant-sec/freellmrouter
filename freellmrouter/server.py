@@ -12,52 +12,56 @@ DASHBOARD_HTML = """<!DOCTYPE html>
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>FreeLLMRouter — Free LLM Gateway &amp; Model Catalog</title>
+<title>FreeLLMRouter — Simple Free AI Gateway</title>
 <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%23090d16'/%3E%3Ctext x='32' y='41' text-anchor='middle' font-family='monospace' font-weight='bold' font-size='26' fill='%23f97316'%3EFL%3C/text%3E%3C/svg%3E">
 <style>
-  :root { --bg:#090d16; --sidebar:#0d1320; --surf:#111827; --surf2:#0b101b; --border:rgba(255,255,255,0.09); --text:#f8fafc; --muted:#94a3b8; --accent:#f97316; --cyan:#22d3ee; --ok:#4ade80; --warn:#fbbf24; --bad:#f87171; }
-  [data-theme="light"] { --bg:#f8fafc; --sidebar:#ffffff; --surf:#ffffff; --surf2:#f1f5f9; --border:rgba(15,23,42,0.1); --text:#0f172a; --muted:#475569; --accent:#ea580c; --cyan:#0891b2; --ok:#16a34a; --warn:#d97706; --bad:#dc2626; }
+  :root { --bg:#0b0f17; --sidebar:#0f1522; --surf:#131b2b; --surf2:#0d131f; --border:rgba(255,255,255,0.08); --text:#f1f5f9; --muted:#94a3b8; --accent:#f97316; --cyan:#38bdf8; --ok:#4ade80; --warn:#fbbf24; --bad:#f87171; }
+  [data-theme="light"] { --bg:#f8fafc; --sidebar:#ffffff; --surf:#ffffff; --surf2:#f1f5f9; --border:rgba(15,23,42,0.09); --text:#0f172a; --muted:#475569; --accent:#ea580c; --cyan:#0284c7; --ok:#16a34a; --warn:#d97706; --bad:#dc2626; }
   * { box-sizing:border-box; margin:0; padding:0; }
-  body { background:var(--bg); color:var(--text); font-family:Inter,system-ui,sans-serif; min-height:100vh; display:flex; }
-  .sidebar { width:240px; background:var(--sidebar); border-right:1px solid var(--border); padding:22px 14px; display:flex; flex-direction:column; gap:20px; flex-shrink:0; }
+  body { background:var(--bg); color:var(--text); font-family:Inter,system-ui,sans-serif; min-height:100vh; display:flex; line-height:1.55; }
+  .sidebar { width:230px; background:var(--sidebar); border-right:1px solid var(--border); padding:22px 14px; display:flex; flex-direction:column; gap:18px; flex-shrink:0; }
   .logo { display:flex; align-items:center; gap:10px; padding:0 8px; }
   .logo-mark { width:30px; height:30px; border-radius:8px; background:var(--accent); color:#fff; display:flex; align-items:center; justify-content:center; font-weight:800; font-family:monospace; }
-  .logo span { font-weight:700; font-size:1.05rem; letter-spacing:-0.01em; }
-  .nav { display:flex; flex-direction:column; gap:4px; }
-  .nav-btn { text-align:left; background:transparent; border:none; color:var(--muted); padding:10px 12px; border-radius:8px; font-size:0.9rem; font-weight:500; cursor:pointer; display:flex; align-items:center; gap:10px; }
+  .logo span { font-weight:700; font-size:1.05rem; }
+  .nav { display:flex; flex-direction:column; gap:5px; }
+  .nav-btn { text-align:left; background:transparent; border:none; color:var(--muted); padding:10px 12px; border-radius:10px; font-size:0.9rem; font-weight:500; cursor:pointer; display:flex; align-items:center; gap:10px; transition:background 0.15s; }
   .nav-btn:hover { background:var(--surf2); color:var(--text); }
   .nav-btn.active { background:rgba(249,115,22,0.14); color:var(--accent); font-weight:600; }
-  .side-foot { margin-top:auto; padding:12px; background:var(--surf2); border:1px solid var(--border); border-radius:10px; font-size:0.78rem; color:var(--muted); }
+  .side-foot { margin-top:auto; padding:12px; background:var(--surf2); border:1px solid var(--border); border-radius:10px; font-size:0.8rem; color:var(--muted); }
   .side-foot strong { color:var(--ok); }
   .main { flex:1; display:flex; flex-direction:column; min-width:0; }
   .topbar { height:62px; border-bottom:1px solid var(--border); padding:0 28px; display:flex; align-items:center; justify-content:space-between; gap:12px; background:var(--sidebar); }
-  .endpoint-pill { font-family:monospace; font-size:0.8rem; background:var(--surf2); border:1px solid var(--border); padding:6px 12px; border-radius:999px; color:var(--cyan); }
+  .endpoint-pill { font-family:monospace; font-size:0.8rem; background:var(--surf2); border:1px solid var(--border); padding:6px 14px; border-radius:999px; color:var(--cyan); cursor:pointer; }
   .top-actions { display:flex; gap:10px; align-items:center; }
-  .content { padding:26px 28px; max-width:1180px; width:100%; display:flex; flex-direction:column; gap:20px; }
+  .content { padding:28px; max-width:1080px; width:100%; display:flex; flex-direction:column; gap:20px; }
   .view { display:none; flex-direction:column; gap:20px; }
   .view.active { display:flex; }
-  .stats { display:grid; grid-template-columns:repeat(auto-fit,minmax(190px,1fr)); gap:14px; }
+  .guide-card { background:linear-gradient(135deg, rgba(56,189,248,0.08), rgba(249,115,22,0.08)); border:1px solid var(--border); border-radius:14px; padding:22px; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:16px; }
+  .guide-steps { display:flex; flex-wrap:wrap; gap:12px; margin-top:8px; font-size:0.86rem; color:var(--muted); }
+  .guide-steps span { background:var(--surf); border:1px solid var(--border); padding:5px 11px; border-radius:8px; color:var(--text); }
+  .stats { display:grid; grid-template-columns:repeat(auto-fit,minmax(180px,1fr)); gap:14px; }
   .card { background:var(--surf); border:1px solid var(--border); border-radius:14px; padding:20px; }
   .stat-lbl { font-size:0.74rem; color:var(--muted); text-transform:uppercase; letter-spacing:0.06em; margin-bottom:6px; }
-  .stat-val { font-size:1.75rem; font-weight:700; color:var(--cyan); }
-  .budget-bar { height:10px; background:var(--surf2); border-radius:999px; overflow:hidden; margin:10px 0 6px; border:1px solid var(--border); }
-  .budget-fill { height:100%; background:linear-gradient(90deg, var(--cyan), var(--accent)); width:2%; transition:width 0.3s; }
-  .grid-cards { display:grid; grid-template-columns:repeat(auto-fill,minmax(270px,1fr)); gap:14px; }
+  .stat-val { font-size:1.65rem; font-weight:700; color:var(--cyan); }
+  .grid-cards { display:grid; grid-template-columns:repeat(auto-fill,minmax(260px,1fr)); gap:14px; }
   .prov-card { background:var(--surf); border:1px solid var(--border); border-radius:12px; padding:16px; display:flex; flex-direction:column; gap:10px; }
   .prov-head { display:flex; justify-content:space-between; align-items:center; }
-  .pill { font-size:0.7rem; font-weight:700; padding:3px 8px; border-radius:999px; text-transform:uppercase; }
-  .pill-healthy { background:rgba(74,222,128,0.15); color:var(--ok); }
-  .pill-cooldown { background:rgba(251,191,36,0.15); color:var(--warn); }
+  .pill { font-size:0.7rem; font-weight:700; padding:3px 9px; border-radius:999px; }
+  .pill-healthy { background:rgba(74,222,128,0.14); color:var(--ok); }
+  .pill-cooldown { background:rgba(251,191,36,0.14); color:var(--warn); }
   .pill-unconfigured { background:var(--surf2); color:var(--muted); }
   .row { display:flex; flex-wrap:wrap; gap:10px; align-items:center; }
-  input, select, textarea { background:var(--surf2); border:1px solid var(--border); color:var(--text); padding:10px 12px; border-radius:8px; font-size:0.88rem; font-family:inherit; }
-  input[type="text"], input[type="password"], textarea { flex:1; min-width:180px; }
-  button.btn { background:var(--accent); color:#fff; border:none; padding:9px 16px; border-radius:8px; font-weight:600; cursor:pointer; font-size:0.86rem; }
-  button.sec { background:var(--surf2); border:1px solid var(--border); color:var(--text); padding:8px 13px; border-radius:8px; font-weight:500; cursor:pointer; font-size:0.84rem; }
-  button.del { background:rgba(248,113,113,0.14); border:none; color:var(--bad); padding:6px 10px; border-radius:6px; font-size:0.76rem; font-weight:600; cursor:pointer; }
+  input, select { background:var(--surf2); border:1px solid var(--border); color:var(--text); padding:10px 12px; border-radius:9px; font-size:0.88rem; font-family:inherit; }
+  input[type="text"], input[type="password"] { flex:1; min-width:180px; }
+  button.btn { background:var(--accent); color:#fff; border:none; padding:9px 16px; border-radius:9px; font-weight:600; cursor:pointer; font-size:0.86rem; }
+  button.sec { background:var(--surf2); border:1px solid var(--border); color:var(--text); padding:8px 13px; border-radius:9px; font-weight:500; cursor:pointer; font-size:0.84rem; }
+  button.del { background:rgba(248,113,113,0.14); border:none; color:var(--bad); padding:6px 10px; border-radius:7px; font-size:0.76rem; font-weight:600; cursor:pointer; }
+  .chip { background:var(--surf2); border:1px solid var(--border); color:var(--muted); padding:6px 12px; border-radius:999px; font-size:0.8rem; cursor:pointer; }
+  .chip:hover { color:var(--text); border-color:var(--cyan); }
   pre { background:var(--surf2); border:1px solid var(--border); padding:14px; border-radius:10px; overflow-x:auto; font-family:monospace; font-size:0.82rem; color:var(--text); }
-  .chat-box { display:flex; flex-direction:column; gap:12px; min-height:260px; max-height:420px; overflow-y:auto; padding:14px; background:var(--surf2); border:1px solid var(--border); border-radius:12px; }
-  .msg { padding:12px 14px; border-radius:10px; font-size:0.9rem; max-width:88%; white-space:pre-wrap; }
+  .code-head { display:flex; justify-content:space-between; align-items:center; margin-bottom:10px; }
+  .chat-box { display:flex; flex-direction:column; gap:12px; min-height:280px; max-height:440px; overflow-y:auto; padding:16px; background:var(--surf2); border:1px solid var(--border); border-radius:12px; }
+  .msg { padding:12px 15px; border-radius:12px; font-size:0.92rem; max-width:86%; white-space:pre-wrap; }
   .msg.user { align-self:flex-end; background:var(--accent); color:#fff; }
   .msg.ai { align-self:flex-start; background:var(--surf); border:1px solid var(--border); }
   .msg-meta { font-family:monospace; font-size:0.72rem; color:var(--cyan); margin-bottom:4px; }
@@ -76,21 +80,21 @@ DASHBOARD_HTML = """<!DOCTYPE html>
     <span>FreeLLMRouter</span>
   </div>
   <nav class="nav">
-    <button class="nav-btn active" data-view="overview" onclick="switchView('overview', this)">📊 Overview</button>
-    <button class="nav-btn" data-view="models" onclick="switchView('models', this)">🧠 Models Catalog</button>
-    <button class="nav-btn" data-view="providers" onclick="switchView('providers', this)">🔑 Providers &amp; Keys</button>
-    <button class="nav-btn" data-view="playground" onclick="switchView('playground', this)">💬 Playground</button>
-    <button class="nav-btn" data-view="clients" onclick="switchView('clients', this)">⚡ Clients &amp; Claude</button>
+    <button class="nav-btn active" data-view="overview" onclick="switchView('overview', this)">🏠 Home</button>
+    <button class="nav-btn" data-view="playground" onclick="switchView('playground', this)">💬 Chat</button>
+    <button class="nav-btn" data-view="providers" onclick="switchView('providers', this)">🔑 API Keys</button>
+    <button class="nav-btn" data-view="models" onclick="switchView('models', this)">🧠 Models</button>
+    <button class="nav-btn" data-view="clients" onclick="switchView('clients', this)">⚡ Connect Apps</button>
   </nav>
   <div class="side-foot">
-    <div>Gateway: <strong>ONLINE</strong></div>
-    <div>Encrypted Vault Active</div>
+    <div>Status: <strong>Running Locally</strong></div>
+    <div>Keys Encrypted</div>
   </div>
 </aside>
 
 <div class="main">
   <header class="topbar">
-    <span class="endpoint-pill">Base URL: http://127.0.0.1:8080/v1</span>
+    <button type="button" class="endpoint-pill" id="copy-url-btn" onclick="copyText('http://127.0.0.1:8080/v1', this)">http://127.0.0.1:8080/v1 (Click to Copy)</button>
     <div class="top-actions">
       <button class="sec" id="theme-btn" onclick="toggleTheme()">☀️ White</button>
       <button class="sec" onclick="refresh()">↻ Refresh</button>
@@ -98,85 +102,100 @@ DASHBOARD_HTML = """<!DOCTYPE html>
   </header>
 
   <div class="content">
-    <!-- VIEW 1: OVERVIEW -->
+    <!-- VIEW 1: HOME / OVERVIEW -->
     <section id="view-overview" class="view active">
-      <div class="stats">
-        <div class="card"><div class="stat-lbl">Active Providers</div><div class="stat-val" id="m-active">0 / 14</div></div>
-        <div class="card"><div class="stat-lbl">Total Requests</div><div class="stat-val" id="m-req">0</div></div>
-        <div class="card"><div class="stat-lbl">Auto Failovers</div><div class="stat-val" id="m-fail">0</div></div>
-        <div class="card"><div class="stat-lbl">Tokens Routed</div><div class="stat-val" id="m-tok">0</div></div>
-      </div>
-
-      <div class="card">
-        <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px">
-          <div>
-            <h3>Monthly Free-Tier Token Budget</h3>
-            <p style="font-size:0.84rem;color:var(--muted)">Stacked free-tier capacity across your configured providers</p>
+      <div class="guide-card" id="guide-card">
+        <div>
+          <h2 style="font-size:1.25rem;margin-bottom:4px" id="guide-title">Welcome! 3 Simple Steps to Start</h2>
+          <div class="guide-steps" id="guide-steps">
+            <span>1. Add a free key (Groq / Gemini)</span>
+            <span>2. Open Chat &amp; test</span>
+            <span>3. Connect Claude or Python</span>
           </div>
-          <span style="font-family:monospace;font-size:0.85rem;color:var(--cyan)" id="budget-label">0 / 10,000,000+ est. tokens</span>
         </div>
-        <div class="budget-bar"><div class="budget-fill" id="budget-fill"></div></div>
+        <button class="btn" id="guide-cta" onclick="switchView('providers', document.querySelector('[data-view=providers]'))">+ Add Free Key</button>
+      </div>
+
+      <div class="stats">
+        <div class="card"><div class="stat-lbl">Ready Providers</div><div class="stat-val" id="m-active">0 / 14</div></div>
+        <div class="card"><div class="stat-lbl">Chats Sent</div><div class="stat-val" id="m-req">0</div></div>
+        <div class="card"><div class="stat-lbl">Auto Switches</div><div class="stat-val" id="m-fail">0</div></div>
+        <div class="card"><div class="stat-lbl">Tokens Used</div><div class="stat-val" id="m-tok">0</div></div>
       </div>
 
       <div class="card">
-        <h3 style="margin-bottom:12px">Active Provider Health</h3>
+        <h3 style="margin-bottom:12px">Your Ready Providers</h3>
         <div class="grid-cards" id="overview-providers"></div>
       </div>
     </section>
 
-    <!-- VIEW 2: MODELS CATALOG -->
-    <section id="view-models" class="view">
-      <div class="card">
-        <div class="row" style="justify-content:space-between;margin-bottom:14px">
-          <div><h3>Free Model Catalog</h3><p style="font-size:0.84rem;color:var(--muted)">Click any model to test it in Playground or copy its router ID</p></div>
-          <input type="text" id="model-search" placeholder="Search models (gpt-oss, gemini)..." oninput="renderModels()" style="max-width:320px" />
-        </div>
-        <div class="grid-cards" id="models-grid"></div>
-      </div>
-    </section>
-
-    <!-- VIEW 3: PROVIDERS & KEYS -->
-    <section id="view-providers" class="view">
-      <div class="card">
-        <h3 style="margin-bottom:6px">Add API Key to Encrypted Vault</h3>
-        <p style="font-size:0.84rem;color:var(--muted);margin-bottom:12px">Add multiple keys per provider for automatic key rotation on 429 rate limits.</p>
-        <div class="row">
-          <select id="key-provider"></select>
-          <input id="key-value" type="password" placeholder="Paste API key (e.g. gsk_..., AIza..., hf_...)" />
-          <button class="btn" onclick="saveKey()">+ Save Encrypted Key</button>
-        </div>
-        <div id="key-msg" style="font-size:0.82rem;color:var(--ok);margin-top:8px"></div>
-      </div>
-      <div class="grid-cards" id="providers-grid"></div>
-    </section>
-
-    <!-- VIEW 4: PLAYGROUND -->
+    <!-- VIEW 2: CHAT PLAYGROUND -->
     <section id="view-playground" class="view">
       <div class="card" style="display:flex;flex-direction:column;gap:14px">
         <div class="row" style="justify-content:space-between">
-          <h3>Live AI Playground</h3>
-          <select id="play-model" style="min-width:240px"><option value="auto">auto (Smart Failover)</option></select>
-        </div>
-        <div class="chat-box" id="chat-box">
-          <div class="msg ai"><div class="msg-meta">FreeLLMRouter</div>Ask anything below — requests route through your encrypted free-tier providers with automatic failover.</div>
+          <h3>Simple AI Chat</h3>
+          <div class="row">
+            <select id="play-model" style="min-width:220px"><option value="auto">Auto (Best Available)</option></select>
+            <button class="sec" onclick="clearChat()">Clear</button>
+          </div>
         </div>
         <div class="row">
-          <input id="play-input" type="text" placeholder="Type a prompt and press Enter..." onkeydown="if(event.key==='Enter')sendChat()" />
+          <button type="button" class="chip" onclick="useChip('Explain DNS in 2 simple lines.')">Explain DNS</button>
+          <button type="button" class="chip" onclick="useChip('Write a short Python function to reverse a string.')">Python Tip</button>
+          <button type="button" class="chip" onclick="useChip('Give me 3 tips to keep API keys safe.')">Security Tips</button>
+        </div>
+        <div class="chat-box" id="chat-box">
+          <div class="msg ai"><div class="msg-meta">FreeLLMRouter</div>Hi! Type anything below or click a quick suggestion above.</div>
+        </div>
+        <div class="row">
+          <input id="play-input" type="text" placeholder="Ask anything..." onkeydown="if(event.key==='Enter')sendChat()" />
           <button class="btn" onclick="sendChat()">Send &rarr;</button>
         </div>
       </div>
     </section>
 
-    <!-- VIEW 5: CLIENTS & CLAUDE CODE -->
+    <!-- VIEW 3: API KEYS -->
+    <section id="view-providers" class="view">
+      <div class="card">
+        <h3 style="margin-bottom:6px">Add a Free API Key</h3>
+        <p style="font-size:0.86rem;color:var(--muted);margin-bottom:12px">Your keys stay encrypted on your own computer. Add 1 or more keys — we switch automatically if one hits a limit.</p>
+        <div class="row">
+          <select id="key-provider"></select>
+          <input id="key-value" type="password" placeholder="Paste key (e.g. gsk_..., AIza..., hf_...)" />
+          <button class="btn" onclick="saveKey()">Save Key</button>
+        </div>
+        <div id="key-msg" style="font-size:0.84rem;color:var(--ok);margin-top:8px"></div>
+      </div>
+      <div class="grid-cards" id="providers-grid"></div>
+    </section>
+
+    <!-- VIEW 4: MODELS -->
+    <section id="view-models" class="view">
+      <div class="card">
+        <div class="row" style="justify-content:space-between;margin-bottom:14px">
+          <div><h3>Available Models</h3><p style="font-size:0.84rem;color:var(--muted)">Pick any model to chat or copy its name</p></div>
+          <input type="text" id="model-search" placeholder="Search (gpt-oss, gemini, llama)..." oninput="renderModels()" style="max-width:300px" />
+        </div>
+        <div class="grid-cards" id="models-grid"></div>
+      </div>
+    </section>
+
+    <!-- VIEW 5: CONNECT APPS -->
     <section id="view-clients" class="view">
       <div class="card">
-        <h3 style="margin-bottom:8px">Claude Code (<code>claude</code> CLI)</h3>
+        <div class="code-head">
+          <h3>Claude Code (<code>claude</code> CLI)</h3>
+          <button class="sec" onclick="copyText('export ANTHROPIC_BASE_URL=\"http://127.0.0.1:8080\"\nexport ANTHROPIC_AUTH_TOKEN=\"local\"\nclaude', this)">Copy</button>
+        </div>
         <pre>export ANTHROPIC_BASE_URL="http://127.0.0.1:8080"
 export ANTHROPIC_AUTH_TOKEN="local"
 claude</pre>
       </div>
       <div class="card">
-        <h3 style="margin-bottom:8px">Python OpenAI SDK</h3>
+        <div class="code-head">
+          <h3>Python OpenAI SDK</h3>
+          <button class="sec" onclick="copyText('from openai import OpenAI\nclient = OpenAI(base_url=\"http://127.0.0.1:8080/v1\", api_key=\"local\")\nres = client.chat.completions.create(model=\"auto\", messages=[{\"role\": \"user\", \"content\": \"Hello!\"}])\nprint(res.choices[0].message.content)', this)">Copy</button>
+        </div>
         <pre>from openai import OpenAI
 
 client = OpenAI(base_url="http://127.0.0.1:8080/v1", api_key="local")
@@ -186,18 +205,20 @@ res = client.chat.completions.create(
 )
 print(res.choices[0].message.content)</pre>
       </div>
-      <div class="card">
-        <h3 style="margin-bottom:8px">cURL (Streaming SSE)</h3>
-        <pre>curl http://127.0.0.1:8080/v1/chat/completions \\
-  -H "Content-Type: application/json" \\
-  -d '{"model":"auto","stream":true,"messages":[{"role":"user","content":"Hi!"}]}'</pre>
-      </div>
     </section>
   </div>
 </div>
 
 <script>
 let cachedData = null;
+
+function copyText(txt, btn) {
+  navigator.clipboard.writeText(txt).then(() => {
+    const old = btn.textContent;
+    btn.textContent = 'Copied!';
+    setTimeout(() => btn.textContent = old, 1400);
+  }).catch(() => {});
+}
 
 function toggleTheme() {
   const cur = document.documentElement.getAttribute('data-theme') || 'dark';
@@ -213,38 +234,46 @@ function switchView(id, btn) {
   if (btn) btn.classList.add('active');
 }
 
+function stateLabel(st) {
+  if (st === 'healthy') return 'Ready';
+  if (st === 'cooldown') return 'Cooling';
+  return 'Not Added';
+}
+
 async function refresh() {
   const res = await fetch('/health');
   cachedData = await res.json();
-  const activeCount = cachedData.providers.filter(p => p.state !== 'unconfigured').length;
-  document.getElementById('m-active').textContent = activeCount + ' / ' + cachedData.providers.length;
+  const activeList = cachedData.providers.filter(p => p.state !== 'unconfigured');
+  document.getElementById('m-active').textContent = activeList.length + ' / ' + cachedData.providers.length;
   document.getElementById('m-req').textContent = cachedData.total_requests;
   document.getElementById('m-fail').textContent = cachedData.total_failovers;
-  const tok = cachedData.total_tokens || 0;
-  document.getElementById('m-tok').textContent = tok.toLocaleString();
-  document.getElementById('budget-label').textContent = tok.toLocaleString() + ' / 10,000,000+ est. tokens';
-  document.getElementById('budget-fill').style.width = Math.min(100, Math.max(2, (tok / 1000000) * 100)) + '%';
+  document.getElementById('m-tok').textContent = (cachedData.total_tokens || 0).toLocaleString();
+
+  const hasCloudKey = activeList.some(p => p.id !== 'ollama');
+  if (hasCloudKey) {
+    document.getElementById('guide-title').textContent = 'All Set! Your Free AI Gateway is Ready';
+    document.getElementById('guide-cta').textContent = 'Open Chat →';
+    document.getElementById('guide-cta').onclick = () => switchView('playground', document.querySelector('[data-view=playground]'));
+  }
 
   const sel = document.getElementById('key-provider');
   if (!sel.options.length) {
     cachedData.providers.filter(p => p.id !== 'ollama').forEach(p => {
       const opt = document.createElement('option');
       opt.value = p.id;
-      opt.textContent = p.name + ' (' + p.id + ')';
+      opt.textContent = p.name;
       sel.appendChild(opt);
     });
   }
 
   const playSel = document.getElementById('play-model');
   const prevPlay = playSel.value;
-  playSel.innerHTML = '<option value="auto">auto (Smart Failover)</option>';
-  cachedData.providers.forEach(p => {
-    if (p.state !== 'unconfigured') {
-      const o = document.createElement('option');
-      o.value = p.id + '/' + p.default_model;
-      o.textContent = p.name + ' • ' + p.default_model;
-      playSel.appendChild(o);
-    }
+  playSel.innerHTML = '<option value="auto">Auto (Best Available)</option>';
+  activeList.forEach(p => {
+    const o = document.createElement('option');
+    o.value = p.id + '/' + p.default_model;
+    o.textContent = p.name + ' • ' + p.default_model;
+    playSel.appendChild(o);
   });
   if ([...playSel.options].some(o => o.value === prevPlay)) playSel.value = prevPlay;
 
@@ -252,17 +281,16 @@ async function refresh() {
     <div class="prov-card">
       <div class="prov-head">
         <strong>${p.name}</strong>
-        <span class="pill pill-${p.state}">${p.state}</span>
+        <span class="pill pill-${p.state}">${stateLabel(p.state)}</span>
       </div>
       <div style="font-family:monospace;font-size:0.78rem;color:var(--muted)">${p.default_model}</div>
-      <div style="font-size:0.8rem;color:var(--muted)">Req: ${p.requests} &bull; OK: ${p.successes} &bull; Fail: ${p.failures} &bull; ${p.avg_latency_ms}ms</div>
       <div class="row" style="justify-content:space-between;margin-top:auto">
-        <span style="font-family:monospace;font-size:0.76rem;color:var(--cyan)">${(p.total_tokens || 0).toLocaleString()} tokens</span>
-        ${p.state !== 'unconfigured' && p.id !== 'ollama' ? `<button class="del" onclick="delKey('${p.id}')">Remove Keys</button>` : ''}
+        <span style="font-size:0.78rem;color:var(--muted)">${p.successes} OK &bull; ${p.avg_latency_ms}ms</span>
+        ${p.state !== 'unconfigured' && p.id !== 'ollama' ? `<button class="del" onclick="delKey('${p.id}')">Remove</button>` : ''}
       </div>
     </div>`;
 
-  document.getElementById('overview-providers').innerHTML = cachedData.providers.filter(p => p.state !== 'unconfigured').map(cardHtml).join('') || '<p style="color:var(--muted)">No API keys configured yet. Go to Providers &amp; Keys to add one.</p>';
+  document.getElementById('overview-providers').innerHTML = activeList.map(cardHtml).join('') || '<p style="color:var(--muted)">No API keys added yet. Click "+ Add Free Key" above to get started.</p>';
   document.getElementById('providers-grid').innerHTML = cachedData.providers.map(cardHtml).join('');
   renderModels();
 }
@@ -275,11 +303,10 @@ function renderModels() {
     const mid = p.id + '/' + p.default_model;
     return `
       <div class="prov-card">
-        <div class="prov-head"><strong>${p.default_model}</strong><span class="pill pill-${p.state}">${p.id}</span></div>
-        <div style="font-size:0.8rem;color:var(--muted)">Provider: ${p.name}</div>
+        <div class="prov-head"><strong>${p.default_model}</strong><span class="pill pill-${p.state}">${p.name}</span></div>
         <div class="row" style="margin-top:auto">
-          <button class="sec" onclick="navigator.clipboard.writeText('${mid}')">Copy ID</button>
-          <button class="btn" onclick="useInPlay('${mid}')">Test</button>
+          <button class="sec" onclick="copyText('${mid}', this)">Copy</button>
+          <button class="btn" onclick="useInPlay('${mid}')">Chat</button>
         </div>
       </div>`;
   }).join('');
@@ -289,6 +316,15 @@ function useInPlay(mid) {
   switchView('playground', document.querySelector('[data-view="playground"]'));
   const sel = document.getElementById('play-model');
   if ([...sel.options].some(o => o.value === mid)) sel.value = mid;
+}
+
+function useChip(txt) {
+  document.getElementById('play-input').value = txt;
+  sendChat();
+}
+
+function clearChat() {
+  document.getElementById('chat-box').innerHTML = '<div class="msg ai"><div class="msg-meta">FreeLLMRouter</div>Chat cleared. Ask anything below!</div>';
 }
 
 async function saveKey() {
@@ -322,7 +358,7 @@ async function sendChat() {
   });
   const data = await res.json();
   const reply = data.choices?.[0]?.message?.content || data.error?.message || JSON.stringify(data);
-  const meta = data.x_router ? `${data.x_router.provider} • ${data.x_router.model} • ${data.x_router.latency_ms}ms` : 'Error';
+  const meta = data.x_router ? `${data.x_router.provider} • ${data.x_router.model} • ${data.x_router.latency_ms}ms` : 'Notice';
   box.innerHTML += `<div class="msg ai"><div class="msg-meta">${meta}</div>${String(reply).replace(/</g,'&lt;')}</div>`;
   box.scrollTop = box.scrollHeight;
   refresh();

@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "freellmrouter"
-version = "1.2.1"
+version = "1.2.2"
 description = "Self-hosted OpenAI-compatible /v1 Free LLM Gateway with Smart Routing, Automatic Failover & Encrypted Key Vault"
 readme = "README.md"
 requires-python = ">=3.10"
