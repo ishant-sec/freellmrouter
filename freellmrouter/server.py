@@ -891,9 +891,92 @@ function renderCharts(hist) {
   }</div>`;
 }
 
+const CHAT_STORE_KEY = 'freellmrouter_chats_v1';
+let chatSessions = [];
+let activeSessionId = null;
+
+function loadChats() {
+  try {
+    const raw = localStorage.getItem(CHAT_STORE_KEY);
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      if (Array.isArray(parsed.sessions) && parsed.sessions.length) {
+        chatSessions = parsed.sessions;
+        activeSessionId = parsed.activeId || chatSessions[0].id;
+      }
+    }
+  } catch (e) {}
+  if (!chatSessions.length) {
+    const id = 'c_' + Date.now();
+    chatSessions = [{ id, title:'New chat', messages:[] }];
+    activeSessionId = id;
+  }
+  renderChatSidebar();
+  renderActiveChat();
+}
+
+function saveChats() {
+  try {
+    localStorage.setItem(CHAT_STORE_KEY, JSON.stringify({ activeId: activeSessionId, sessions: chatSessions.slice(0, 30) }));
+  } catch (e) {}
+}
+
+function getActiveSession() {
+  return chatSessions.find(s => s.id === activeSessionId) || chatSessions[0];
+}
+
+function renderChatSidebar() {
+  const el = document.getElementById('pg-history');
+  if (!el) return;
+  el.innerHTML = chatSessions.map(s => `
+    <div style="display:flex;align-items:center;gap:4px">
+      <button class="pg-hist-item ${s.id === activeSessionId ? 'active' : ''}" style="flex:1" onclick="selectChat('${s.id}')">${String(s.title).replace(/</g,'&lt;')}</button>
+      ${chatSessions.length > 1 ? `<button onclick="deleteChat('${s.id}')" title="Delete" style="background:transparent;border:none;color:var(--muted);cursor:pointer;padding:4px 6px;font-size:0.8rem">×</button>` : ''}
+    </div>
+  `).join('');
+}
+
+function renderActiveChat() {
+  const sess = getActiveSession();
+  chatHistory = sess.messages.filter(m => m.role === 'user' || m.role === 'assistant').map(m => ({ role:m.role, content:m.content }));
+  const box = document.getElementById('chat-box');
+  if (!sess.messages.length) {
+    box.innerHTML = `<div class="msg-ai"><div>Hi! Send a message below to test your FreeLLMRouter gateway. Your chats are saved automatically in this browser.</div><div class="msg-ai-meta">✦ FreeLLMRouter &middot; saved locally</div></div>`;
+    return;
+  }
+  box.innerHTML = sess.messages.map(m => m.role === 'user'
+    ? `<div class="msg-user">${String(m.content).replace(/</g,'&lt;')}</div>`
+    : `<div class="msg-ai"><div>${String(m.content).replace(/</g,'&lt;')}</div><div class="msg-ai-meta">${m.meta || '✦ FreeLLMRouter'}</div></div>`
+  ).join('');
+  box.scrollTop = box.scrollHeight;
+}
+
+function selectChat(id) {
+  activeSessionId = id;
+  saveChats();
+  renderChatSidebar();
+  renderActiveChat();
+}
+
+function deleteChat(id) {
+  chatSessions = chatSessions.filter(s => s.id !== id);
+  if (!chatSessions.length) {
+    const nid = 'c_' + Date.now();
+    chatSessions = [{ id:nid, title:'New chat', messages:[] }];
+  }
+  if (activeSessionId === id) activeSessionId = chatSessions[0].id;
+  saveChats();
+  renderChatSidebar();
+  renderActiveChat();
+}
+
 function newChat() {
-  chatHistory = [];
-  document.getElementById('chat-box').innerHTML = `<div class="msg-ai"><div>New session started. Type a message below.</div><div class="msg-ai-meta">✦ FreeLLMRouter &middot; ready</div></div>`;
+  const id = 'c_' + Date.now();
+  chatSessions.unshift({ id, title:'New chat', messages:[] });
+  activeSessionId = id;
+  saveChats();
+  renderChatSidebar();
+  renderActiveChat();
 }
 
 async function sendChat() {
@@ -901,15 +984,17 @@ async function sendChat() {
   const text = inp.value.trim();
   if (!text) return;
   inp.value = '';
-  const box = document.getElementById('chat-box');
-  box.innerHTML += `<div class="msg-user">${text.replace(/</g,'&lt;')}</div>`;
-  box.scrollTop = box.scrollHeight;
+  const sess = getActiveSession();
+  if (sess.title === 'New chat') sess.title = text.slice(0, 32) + (text.length > 32 ? '...' : '');
+  sess.messages.push({ role:'user', content:text });
+  saveChats();
+  renderChatSidebar();
+  renderActiveChat();
 
   const messages = [];
   const sys = document.getElementById('play-system').value.trim();
   if (sys) messages.push({ role:'system', content:sys });
-  chatHistory.push({ role:'user', content:text });
-  messages.push(...chatHistory);
+  messages.push(...sess.messages.filter(m => m.role === 'user' || m.role === 'assistant').map(m => ({ role:m.role, content:m.content })));
 
   const res = await fetch('/v1/chat/completions', {
     method:'POST',
@@ -923,12 +1008,12 @@ async function sendChat() {
   });
   const data = await res.json();
   const reply = data.choices?.[0]?.message?.content || data.error?.message || JSON.stringify(data);
-  if (data.choices?.[0]?.message?.content) chatHistory.push({ role:'assistant', content:reply });
   const meta = data.x_router
     ? `✦ ${data.x_router.model} &middot; ${data.x_router.latency_ms} ms` + (data.x_router.failover_used ? ' &middot; failover' : '')
     : '⚠ Error';
-  box.innerHTML += `<div class="msg-ai"><div>${String(reply).replace(/</g,'&lt;')}</div><div class="msg-ai-meta">${meta}</div></div>`;
-  box.scrollTop = box.scrollHeight;
+  sess.messages.push({ role:'assistant', content:String(reply), meta });
+  saveChats();
+  renderActiveChat();
   refresh();
 }
 
@@ -962,9 +1047,10 @@ function filterPalette() {
 
 document.addEventListener('keydown', e => {
   if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); openPalette(); }
-  if (e.key === 'Escape') ['key-modal','agent-modal','pal-modal'].forEach(closeModal);
+  if (e.key === 'Escape') ['key-modal','agent-modal','custom-modal','pal-modal'].forEach(closeModal);
 });
 
+loadChats();
 renderAgents();
 refresh();
 </script>
