@@ -146,7 +146,7 @@ def main(argv: Optional[List[str]] = None) -> int:
         if base.endswith("/v1"):
             base = base[:-3]
         if args.apply:
-            gw_key = vault.get_gateway_key() or "freellmrouter"
+            gw_key = vault.get_key("__gateway__") or "freellmrouter"
             res = apply_agent_config(aid, gateway_url=base, api_key=gw_key)
             print(f"[+] {name} configuration saved!")
             print(f"    Config file : {res['config_path']}")

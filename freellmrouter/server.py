@@ -1118,6 +1118,11 @@ async function testAllAgents() {
 function openAgentModal(id) {
   currentAgent = AGENTS.find(a => a.id === id);
   document.getElementById('agent-modal-title').textContent = 'Connect ' + currentAgent.name;
+  const btns = document.querySelectorAll('#os-seg button');
+  if (btns.length >= 2) {
+    btns[0].classList.toggle('active', currentOS === 'unix');
+    btns[1].classList.toggle('active', currentOS === 'win');
+  }
   updateAgentCode();
   document.getElementById('agent-modal').classList.add('open');
 }
