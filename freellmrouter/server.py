@@ -81,7 +81,7 @@ DASHBOARD_HTML = """<!DOCTYPE html>
   </div>
   <nav class="nav">
     <button class="nav-btn active" data-view="overview" onclick="switchView('overview', this)">🏠 Home</button>
-    <button class="nav-btn" data-view="playground" onclick="switchView('playground', this)">💬 Chat</button>
+    <button class="nav-btn" data-view="playground" onclick="switchView('playground', this)">💬 Playground</button>
     <button class="nav-btn" data-view="providers" onclick="switchView('providers', this)">🔑 API Keys</button>
     <button class="nav-btn" data-view="models" onclick="switchView('models', this)">🧠 Models</button>
     <button class="nav-btn" data-view="clients" onclick="switchView('clients', this)">⚡ Connect Apps</button>
@@ -109,7 +109,7 @@ DASHBOARD_HTML = """<!DOCTYPE html>
           <h2 style="font-size:1.25rem;margin-bottom:4px" id="guide-title">Welcome! 3 Simple Steps to Start</h2>
           <div class="guide-steps" id="guide-steps">
             <span>1. Add a free key (Groq / Gemini)</span>
-            <span>2. Open Chat &amp; test</span>
+            <span>2. Open Playground &amp; test</span>
             <span>3. Connect Claude or Python</span>
           </div>
         </div>
@@ -129,11 +129,11 @@ DASHBOARD_HTML = """<!DOCTYPE html>
       </div>
     </section>
 
-    <!-- VIEW 2: CHAT PLAYGROUND -->
+    <!-- VIEW 2: PLAYGROUND -->
     <section id="view-playground" class="view">
       <div class="card" style="display:flex;flex-direction:column;gap:14px">
         <div class="row" style="justify-content:space-between">
-          <h3>Simple AI Chat</h3>
+          <h3>Playground</h3>
           <div class="row">
             <select id="play-model" style="min-width:220px"><option value="auto">Auto (Best Available)</option></select>
             <button class="sec" onclick="clearChat()">Clear</button>
