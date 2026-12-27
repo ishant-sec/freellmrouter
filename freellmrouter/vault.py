@@ -1,6 +1,7 @@
 """Authenticated Encrypted Key Vault using Python stdlib (PBKDF2 + SHA256-CTR + HMAC)."""
 
 import base64
+import getpass
 import hashlib
 import hmac
 import json
@@ -10,6 +11,15 @@ import secrets
 from typing import Dict, Optional
 
 DEFAULT_VAULT_PATH = Path.home() / ".freellmrouter" / "vault.json"
+
+
+def _default_user_id() -> str:
+    if hasattr(os, "getuid"):
+        return str(os.getuid())
+    try:
+        return getpass.getuser()
+    except Exception:
+        return os.environ.get("USERNAME") or os.environ.get("USER") or "local"
 
 
 def _derive_keys(passphrase: str, salt: bytes) -> tuple[bytes, bytes]:
@@ -62,7 +72,7 @@ class KeyVault:
 
     def __init__(self, path: Path = DEFAULT_VAULT_PATH, passphrase: Optional[str] = None):
         self.path = Path(path)
-        self.passphrase = passphrase or os.environ.get("FREELM_MASTER_KEY") or f"{os.getuid()}-freellmrouter-local"
+        self.passphrase = passphrase or os.environ.get("FREELM_MASTER_KEY") or f"{_default_user_id()}-freellmrouter-local"
 
     def _load_raw(self) -> Dict[str, dict]:
         if not self.path.exists():
