@@ -12,7 +12,8 @@
 - **110+ Live-Scored Models**: Automatic routing strategies (`Fastest`, `Most reliable`, `Balanced`, `Smartest`, `Manual`), monthly token budget tracking, and `+109 with no published quota` catalog.
 - **Encrypted Key Vault**: Keys are encrypted locally using PBKDF2-HMAC-SHA256 + SHA256-CTR + HMAC (`~/.freellmrouter/vault.json`) with multi-key rotation.
 - **23 Coding Agents**: One-click setup & live testing for Claude Code, Cline, OpenCode, Codex CLI, Continue, Aider, Goose, Qwen Code, Roo Code, Cursor, Windsurf, Zed AI, and more.
-- **3-Pane Playground**: Chat interface with System Prompt, sampling controls, and automatic browser `localStorage` chat history.
+- **3-Pane Playground & Live Streaming**: Real token-by-token SSE streaming, System Prompt, sampling controls, and automatic browser `localStorage` chat history.
+- **Unified Gateway Key (`sk-flr-...`)**: Optional master API key to safely expose your gateway over Wi-Fi / LAN (`--host 0.0.0.0`).
 - **Analytics & 2026 Wrapped**: Requests, success rate, input/output tokens, P95 latency, Avg TTFT, error breakdowns, and estimated API savings.
 - **Auto-Update & Desktop Mode**: Launches in an app window (`desktop` command) and automatically pulls & hot-reloads updates from GitHub.
 
@@ -42,6 +43,10 @@ python -m freellmrouter desktop --port 8080
 ```bash
 python3 -m freellmrouter desktop --port 8080   # Open Desktop App window
 python3 -m freellmrouter serve --port 8080     # Start /v1 gateway server
+python3 -m freellmrouter doctor                # Live-test all saved API keys & balance
+python3 -m freellmrouter agents                # List all 23 supported coding agents
+python3 -m freellmrouter connect claude        # Show exact setup steps for an agent
+python3 -m freellmrouter gateway-key generate  # Create Unified Gateway Key (sk-flr-...)
 python3 -m freellmrouter add-key groq gsk_...  # Save encrypted API key
 python3 -m freellmrouter list-keys             # Show configured providers
 python3 -m freellmrouter providers             # List provider endpoints
