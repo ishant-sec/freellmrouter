@@ -80,11 +80,12 @@ class SmartRouter:
             key = self.vault.get_key(p.id, p.env_var)
             if p.requires_key and not key:
                 continue
-            target_model = p.default_model
-            if self.stats[p.id].is_healthy(now):
-                healthy.append((p, target_model))
-            else:
-                cooling.append((p, target_model))
+            models_to_try = (p.default_model, *p.fallback_models)
+            for m in models_to_try:
+                if self.stats[p.id].is_healthy(now):
+                    healthy.append((p, m))
+                else:
+                    cooling.append((p, m))
 
         return candidates + healthy + cooling
 
@@ -103,9 +104,14 @@ class SmartRouter:
             }
 
         errors: List[str] = []
-        for idx, (provider, model_name) in enumerate(candidates):
-            if idx > 0:
+        skip_providers = set()
+        attempt = 0
+        for provider, model_name in candidates:
+            if provider.id in skip_providers:
+                continue
+            if attempt > 0:
                 self.total_failovers += 1
+            attempt += 1
 
             st = self.stats[provider.id]
             st.requests += 1
@@ -135,21 +141,26 @@ class SmartRouter:
                             "provider": provider.id,
                             "model": model_name,
                             "latency_ms": round(elapsed_ms, 1),
-                            "failover_used": idx > 0,
+                            "failover_used": attempt > 1,
                         }
                     return status, data
 
-                # Rate limit or server error -> cooldown & failover
+                err_msg = ""
+                if isinstance(data, dict):
+                    err_msg = data.get("error", {}).get("message", "")
                 st.failures += 1
-                st.last_error = f"HTTP {status}"
+                st.last_error = f"HTTP {status}" + (f": {err_msg}" if err_msg else "")
+                if status != 404:
+                    skip_providers.add(provider.id)
                 if status in (401, 403, 429, 500, 502, 503, 504):
                     st.cooldown_until = time.time() + self.cooldown_seconds
-                errors.append(f"{provider.id}: HTTP {status}")
+                errors.append(f"{provider.id}/{model_name}: HTTP {status}" + (f" ({err_msg})" if err_msg else ""))
             except Exception as exc:
                 st.failures += 1
                 st.last_error = str(exc)
+                skip_providers.add(provider.id)
                 st.cooldown_until = time.time() + self.cooldown_seconds
-                errors.append(f"{provider.id}: {exc}")
+                errors.append(f"{provider.id}/{model_name}: {exc}")
 
         return 502, {
             "error": {

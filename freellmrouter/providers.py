@@ -13,6 +13,7 @@ class ProviderConfig:
     env_var: str
     requires_key: bool = True
     priority: int = 10
+    fallback_models: tuple[str, ...] = ()
 
 
 PROVIDERS: Dict[str, ProviderConfig] = {
@@ -20,9 +21,10 @@ PROVIDERS: Dict[str, ProviderConfig] = {
         id="groq",
         name="Groq",
         base_url="https://api.groq.com/openai/v1",
-        default_model="llama-3.3-70b-versatile",
+        default_model="openai/gpt-oss-120b",
         env_var="GROQ_API_KEY",
         priority=1,
+        fallback_models=("openai/gpt-oss-20b", "qwen/qwen3.8-27b", "llama-3.1-8b-instant"),
     ),
     "cerebras": ProviderConfig(
         id="cerebras",
