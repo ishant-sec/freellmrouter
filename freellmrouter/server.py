@@ -417,6 +417,35 @@ DASHBOARD_HTML = """<!DOCTYPE html>
   </div>
 </div>
 
+<div class="modal-bg" id="model-modal" onclick="if(event.target===this)closeModal('model-modal')">
+  <div class="modal" style="max-width:640px">
+    <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:10px">
+      <div>
+        <h3 id="mm-title" style="font-size:1.15rem">Model</h3>
+        <div id="mm-sub" style="font-size:0.82rem;color:var(--muted);margin-top:2px"></div>
+      </div>
+      <button class="btn-sec" onclick="closeModal('model-modal')">✕</button>
+    </div>
+    <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:10px">
+      <div class="stat-card" style="padding:12px"><div class="stat-k">Reliability</div><div class="stat-v" id="mm-rel" style="font-size:1.1rem">—</div></div>
+      <div class="stat-card" style="padding:12px"><div class="stat-k">Speed</div><div class="stat-v" id="mm-spd" style="font-size:1.1rem">—</div></div>
+      <div class="stat-card" style="padding:12px"><div class="stat-k">Intelligence</div><div class="stat-v" id="mm-int" style="font-size:1.1rem">—</div></div>
+      <div class="stat-card" style="padding:12px"><div class="stat-k">Score</div><div class="stat-v" id="mm-scr" style="font-size:1.1rem">—</div></div>
+    </div>
+    <div>
+      <label class="field-lbl">API Endpoint Usage</label>
+      <pre id="mm-code"></pre>
+    </div>
+    <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px">
+      <button class="btn-sec" id="mm-key-btn">🔑 Add / Manage Key</button>
+      <div style="display:flex;gap:8px">
+        <button class="btn-sec" onclick="copyText(document.getElementById('mm-code').textContent, this)">Copy Snippet</button>
+        <button class="btn-primary" id="mm-play-btn">Open in Playground &rarr;</button>
+      </div>
+    </div>
+  </div>
+</div>
+
 <div class="modal-bg" id="custom-modal" onclick="if(event.target===this)closeModal('custom-modal')">
   <div class="modal">
     <div style="display:flex;justify-content:space-between;align-items:center">
@@ -709,10 +738,10 @@ function renderModelsList() {
   if (cnt) cnt.textContent = rows.length + ' of ' + all.length + ' shown';
 
   document.getElementById('models-list').innerHTML = rows.map((m, i) => `
-    <tr style="border-bottom:1px solid var(--border)">
+    <tr style="border-bottom:1px solid var(--border);cursor:pointer" onmouseover="this.style.background='var(--surf2)'" onmouseout="this.style.background=''" onclick="openModelDetail('${m.provider}', '${m.id}')">
       <td style="padding:8px 6px;color:var(--muted)">${i + 1}</td>
       <td style="padding:8px 6px">
-        <div style="font-weight:600">${m.id}</div>
+        <div style="font-weight:600;color:var(--blue)">${m.id}</div>
         <div style="font-size:0.75rem;color:var(--muted)">${m.provider} &middot; ${m.context_k}K ctx${m.vision ? ' &middot; Vision' : ''}${m.tools ? ' &middot; Tools' : ''}</div>
       </td>
       <td style="padding:8px 6px;color:var(--muted)">${m.reliability !== null ? m.reliability + '%' : 'no data'}</td>
@@ -720,7 +749,7 @@ function renderModelsList() {
       <td style="padding:8px 6px;font-weight:600">${m.intelligence}</td>
       <td style="padding:8px 6px;font-family:monospace;font-weight:600">${m.score.toFixed(3)}</td>
       <td style="padding:8px 6px;text-align:right;white-space:nowrap">
-        <button class="btn-sec" style="padding:4px 9px;font-size:0.76rem" onclick="testModel('${m.provider}/${m.id}')">Test</button>
+        <button class="btn-sec" style="padding:4px 9px;font-size:0.76rem" onclick="event.stopPropagation();testModel('${m.provider}/${m.id}')">Test</button>
       </td>
     </tr>
   `).join('') || '<tr><td colspan="7" style="padding:14px;color:var(--muted)">No matching models.</td></tr>';
@@ -730,6 +759,21 @@ function renderModelsList() {
     const hidden = lastHealth.hidden_providers || [];
     hp.textContent = hidden.length ? ('Hidden (no keys): ' + hidden.join(', ')) : '';
   }
+}
+
+function openModelDetail(pid, mid) {
+  const m = (lastHealth && lastHealth.scored_models || []).find(x => x.provider === pid && x.id === mid) || { provider:pid, id:mid, context_k:32, intelligence:50, score:0.5, reliability:null, speed_ms:null };
+  const fullId = m.provider + '/' + m.id;
+  document.getElementById('mm-title').textContent = m.id;
+  document.getElementById('mm-sub').textContent = `${m.provider} · ${m.context_k}K ctx` + (m.vision ? ' · Vision' : '') + (m.tools ? ' · Tools' : '');
+  document.getElementById('mm-rel').textContent = m.reliability !== null ? m.reliability + '%' : 'no data';
+  document.getElementById('mm-spd').textContent = m.speed_ms !== null ? m.speed_ms + ' ms' : 'no data';
+  document.getElementById('mm-int').textContent = m.intelligence;
+  document.getElementById('mm-scr').textContent = m.score.toFixed(3);
+  document.getElementById('mm-code').textContent = `curl ${location.origin}/v1/chat/completions \\\n  -H "Content-Type: application/json" \\\n  -d '{"model":"${fullId}","messages":[{"role":"user","content":"Hello!"}]}'`;
+  document.getElementById('mm-play-btn').onclick = () => { closeModal('model-modal'); testModel(fullId); };
+  document.getElementById('mm-key-btn').onclick = () => { closeModal('model-modal'); switchView('keys'); openAddKeyModal(m.provider); };
+  document.getElementById('model-modal').classList.add('open');
 }
 
 setInterval(() => { if (autoSync) refresh(); }, 5000);
