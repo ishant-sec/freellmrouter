@@ -19,38 +19,56 @@
 
 ## Quick Start
 
-```bash
-git clone https://github.com/parjapatuishant-lgtm/freellmrouter.git
-cd freellmrouter
-
-# Launch as a Desktop App (auto-updates on startup)
-python3 -m freellmrouter desktop --port 8080
-
-# Or start the HTTP server only
-python3 -m freellmrouter serve --port 8080
-```
-
-### Windows (PowerShell)
+### Windows (CMD / PowerShell)
 
 ```powershell
 git clone https://github.com/parjapatuishant-lgtm/freellmrouter.git
 cd freellmrouter
 python -m freellmrouter desktop --port 8080
 ```
+*(Or double-click `FreeLLMRouter.bat` in the folder!)*
 
-## CLI Commands
+### Linux / macOS
 
 ```bash
-python3 -m freellmrouter desktop --port 8080   # Open Desktop App window
-python3 -m freellmrouter serve --port 8080     # Start /v1 gateway server
-python3 -m freellmrouter doctor                # Live-test all saved API keys & balance
-python3 -m freellmrouter agents                # List all 23 supported coding agents
-python3 -m freellmrouter connect claude        # Show exact setup steps for an agent
-python3 -m freellmrouter gateway-key generate  # Create Unified Gateway Key (sk-flr-...)
-python3 -m freellmrouter add-key groq gsk_...  # Save encrypted API key
-python3 -m freellmrouter list-keys             # Show configured providers
-python3 -m freellmrouter providers             # List provider endpoints
-python3 -m freellmrouter update                # Pull latest updates
+git clone https://github.com/parjapatuishant-lgtm/freellmrouter.git
+cd freellmrouter
+python3 -m freellmrouter desktop --port 8080
+```
+*(Or run `./launch.sh`.)*
+
+## All Verified Commands
+
+> **Note:** On **Windows**, use `python -m freellmrouter ...`. On **Linux / macOS**, use `python3 -m freellmrouter ...`. (Do not put a space in `--port 8080`.)
+
+### Windows (`python`)
+
+```powershell
+python -m freellmrouter desktop --port 8080      # Open Desktop App window
+python -m freellmrouter serve --port 8080        # Start /v1 gateway server
+python -m freellmrouter doctor                   # Live-test all saved API keys & balance
+python -m freellmrouter agents                   # List all 23 supported coding agents
+python -m freellmrouter connect claude           # Show exact setup steps for an agent
+python -m freellmrouter gateway-key generate     # Create Unified Gateway Key (sk-flr-...)
+python -m freellmrouter add-key groq gsk_...     # Save encrypted API key
+python -m freellmrouter list-keys                # Show configured providers
+python -m freellmrouter providers                # List provider endpoints
+python -m freellmrouter update                   # Pull latest updates from GitHub
+```
+
+### Linux / macOS (`python3`)
+
+```bash
+python3 -m freellmrouter desktop --port 8080     # Open Desktop App window
+python3 -m freellmrouter serve --port 8080       # Start /v1 gateway server
+python3 -m freellmrouter doctor                  # Live-test all saved API keys & balance
+python3 -m freellmrouter agents                  # List all 23 supported coding agents
+python3 -m freellmrouter connect claude          # Show exact setup steps for an agent
+python3 -m freellmrouter gateway-key generate    # Create Unified Gateway Key (sk-flr-...)
+python3 -m freellmrouter add-key groq gsk_...    # Save encrypted API key
+python3 -m freellmrouter list-keys               # Show configured providers
+python3 -m freellmrouter providers               # List provider endpoints
+python3 -m freellmrouter update                  # Pull latest updates from GitHub
 ```
 
 ## Community & Docs
