@@ -96,3 +96,18 @@ res = client.chat.completions.create(
 )
 print(res.choices[0].message.content)
 ```
+
+---
+
+## Run Without Installing (`.pyz` from Releases)
+Download `freellmrouter.pyz` from [GitHub Releases](https://github.com/parjapatuishant-lgtm/freellmrouter/releases/latest) and run directly on **Windows**, **Linux**, or **macOS**:
+```bash
+python3 freellmrouter.pyz serve --port 8080   # Windows: python freellmrouter.pyz serve --port 8080
+```
+
+## Update Existing Clone
+```bash
+cd freellmrouter
+git pull origin main
+freellmrouter serve --port 8080
+```
