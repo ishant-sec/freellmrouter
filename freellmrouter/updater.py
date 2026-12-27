@@ -68,7 +68,10 @@ def restart_process(delay: float = 0.6) -> None:
     def _do_restart() -> None:
         if delay > 0:
             time.sleep(delay)
-        cmd = [sys.executable, *sys.argv]
+        if sys.argv and sys.argv[0].endswith("__main__.py"):
+            cmd = [sys.executable, "-m", "freellmrouter", *sys.argv[1:]]
+        else:
+            cmd = [sys.executable, *sys.argv]
         if os.name == "nt":
             subprocess.Popen(cmd, cwd=str(REPO_ROOT))
             os._exit(0)
