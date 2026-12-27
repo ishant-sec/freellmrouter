@@ -17,6 +17,8 @@ class ProviderStats:
     successes: int = 0
     failures: int = 0
     total_tokens: int = 0
+    input_tokens: int = 0
+    output_tokens: int = 0
     cooldown_until: float = 0.0
     avg_latency_ms: float = 0.0
     last_error: str = ""
@@ -56,6 +58,23 @@ class SmartRouter:
         self.stats: Dict[str, ProviderStats] = {pid: ProviderStats() for pid in PROVIDERS}
         self.total_requests = 0
         self.total_failovers = 0
+        self.routing_strategy = "fastest"
+        self.disabled_providers: set = set()
+        self.request_log: List[dict] = []
+
+    def set_strategy(self, strategy: str) -> str:
+        allowed = {"manual", "balanced", "smartest", "fastest", "reliable"}
+        s = strategy.strip().lower()
+        if s in allowed:
+            self.routing_strategy = s
+        return self.routing_strategy
+
+    def toggle_provider(self, provider_id: str, enabled: bool) -> bool:
+        if enabled:
+            self.disabled_providers.discard(provider_id)
+        else:
+            self.disabled_providers.add(provider_id)
+        return provider_id not in self.disabled_providers
 
     def _candidate_chain(self, requested_model: str) -> List[Tuple[ProviderConfig, str]]:
         """Build ordered (provider, model_name) candidates based on model string and health."""
@@ -64,7 +83,7 @@ class SmartRouter:
 
         if requested_model and requested_model != "auto" and "/" in requested_model:
             prefix, model_part = requested_model.split("/", 1)
-            if prefix in PROVIDERS:
+            if prefix in PROVIDERS and prefix not in self.disabled_providers:
                 p = PROVIDERS[prefix]
                 key = self.vault.get_key(p.id, p.env_var)
                 if key or not p.requires_key:
@@ -75,9 +94,13 @@ class SmartRouter:
         cooling: List[Tuple[ProviderConfig, str]] = []
         already = {c[0].id for c in candidates}
 
-        for p in ordered_providers():
-            if p.id in already:
-                continue
+        providers_list = [p for p in ordered_providers() if p.id not in self.disabled_providers and p.id not in already]
+        if self.routing_strategy == "fastest":
+            providers_list.sort(key=lambda p: (self.stats[p.id].avg_latency_ms or 999999.0, p.priority))
+        elif self.routing_strategy == "reliable":
+            providers_list.sort(key=lambda p: (self.stats[p.id].failures, -self.stats[p.id].successes, p.priority))
+
+        for p in providers_list:
             key = self.vault.get_key(p.id, p.env_var)
             if p.requires_key and not key:
                 continue
@@ -143,7 +166,24 @@ class SmartRouter:
                         st.avg_latency_ms = elapsed_ms if st.avg_latency_ms == 0 else (st.avg_latency_ms * 0.7 + elapsed_ms * 0.3)
                         if isinstance(data, dict):
                             usage = data.get("usage") or {}
-                            st.total_tokens += int(usage.get("total_tokens", 0) or 0)
+                            in_tok = int(usage.get("prompt_tokens", 0) or 0)
+                            out_tok = int(usage.get("completion_tokens", 0) or 0)
+                            tot_tok = int(usage.get("total_tokens", 0) or (in_tok + out_tok))
+                            st.input_tokens += in_tok
+                            st.output_tokens += out_tok
+                            st.total_tokens += tot_tok
+                            self.request_log.append({
+                                "ts": round(time.time(), 2),
+                                "provider": provider.id,
+                                "model": model_name,
+                                "latency_ms": round(elapsed_ms, 1),
+                                "tokens": tot_tok,
+                                "input_tokens": in_tok,
+                                "output_tokens": out_tok,
+                                "ok": True,
+                            })
+                            if len(self.request_log) > 100:
+                                self.request_log = self.request_log[-100:]
                             data.setdefault("x_router", {})
                             data["x_router"] = {
                                 "provider": provider.id,
@@ -209,24 +249,32 @@ class SmartRouter:
         now = time.time()
         providers_status = []
         for p in ordered_providers():
-            key = self.vault.get_key(p.id, p.env_var)
+            keys = self.vault.get_keys(p.id, p.env_var)
             st = self.stats[p.id]
-            configured = bool(key) or not p.requires_key
+            configured = bool(keys) or not p.requires_key
+            disabled = p.id in self.disabled_providers
             state = "unconfigured"
-            if configured:
+            if disabled:
+                state = "disabled"
+            elif configured:
                 state = "healthy" if st.is_healthy(now) else "cooldown"
-            limit = p.monthly_token_limit if configured else 0
-            remaining = max(0, limit - st.total_tokens) if configured else 0
+            limit = p.monthly_token_limit if (configured and not disabled) else 0
+            remaining = max(0, limit - st.total_tokens) if (configured and not disabled) else 0
             providers_status.append(
                 {
                     "id": p.id,
                     "name": p.name,
                     "default_model": p.default_model,
+                    "requires_key": p.requires_key,
+                    "key_count": len(keys) if keys else (1 if not p.requires_key else 0),
+                    "disabled": disabled,
                     "state": state,
                     "requests": st.requests,
                     "successes": st.successes,
                     "failures": st.failures,
                     "total_tokens": st.total_tokens,
+                    "input_tokens": st.input_tokens,
+                    "output_tokens": st.output_tokens,
                     "monthly_limit": limit,
                     "remaining_tokens": remaining,
                     "avg_latency_ms": round(st.avg_latency_ms, 1),
@@ -234,13 +282,30 @@ class SmartRouter:
                 }
             )
         total_used = sum(s.total_tokens for s in self.stats.values())
+        total_in = sum(s.input_tokens for s in self.stats.values())
+        total_out = sum(s.output_tokens for s in self.stats.values())
+        total_succ = sum(s.successes for s in self.stats.values())
+        total_att = sum(s.requests for s in self.stats.values())
+        success_rate = round((total_succ / total_att) * 100.0, 1) if total_att else 0.0
+        latencies = sorted(r["latency_ms"] for r in self.request_log if r.get("ok"))
+        avg_lat = round(sum(latencies) / len(latencies), 1) if latencies else 0.0
+        p95_lat = round(latencies[int(0.95 * (len(latencies) - 1))], 1) if latencies else 0.0
+        est_savings = round((total_in * 0.0000025) + (total_out * 0.000010), 2)
         total_budget = sum(ps["monthly_limit"] for ps in providers_status)
         return {
             "status": "ok",
+            "routing_strategy": self.routing_strategy,
             "total_requests": self.total_requests,
             "total_failovers": self.total_failovers,
+            "success_rate": success_rate,
             "total_tokens": total_used,
+            "input_tokens": total_in,
+            "output_tokens": total_out,
+            "avg_latency_ms": avg_lat,
+            "p95_latency_ms": p95_lat,
+            "est_savings_usd": est_savings,
             "total_budget": total_budget,
             "total_remaining": max(0, total_budget - total_used),
+            "history": self.request_log[-30:],
             "providers": providers_status,
         }

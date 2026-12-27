@@ -12,435 +12,753 @@ DASHBOARD_HTML = """<!DOCTYPE html>
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>FreeLLMRouter — Simple Free AI Gateway</title>
-<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%23090d16'/%3E%3Ctext x='32' y='41' text-anchor='middle' font-family='monospace' font-weight='bold' font-size='26' fill='%23f97316'%3EFL%3C/text%3E%3C/svg%3E">
+<title>FreeLLMRouter — Free AI Gateway</title>
+<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%23111827'/%3E%3Ccircle cx='32' cy='32' r='12' fill='%23ffffff'/%3E%3C/svg%3E">
 <style>
-  :root { --bg:#0b0f17; --sidebar:#0f1522; --surf:#131b2b; --surf2:#0d131f; --border:rgba(255,255,255,0.08); --text:#f1f5f9; --muted:#94a3b8; --accent:#f97316; --cyan:#38bdf8; --ok:#4ade80; --warn:#fbbf24; --bad:#f87171; }
-  [data-theme="light"] { --bg:#f8fafc; --sidebar:#ffffff; --surf:#ffffff; --surf2:#f1f5f9; --border:rgba(15,23,42,0.09); --text:#0f172a; --muted:#475569; --accent:#ea580c; --cyan:#0284c7; --ok:#16a34a; --warn:#d97706; --bad:#dc2626; }
+  :root {
+    --bg:#ffffff; --surf:#ffffff; --surf2:#f8fafc; --surf3:#f1f5f9;
+    --border:#e5e7eb; --text:#111827; --muted:#6b7280; --muted2:#9ca3af;
+    --accent:#111827; --accent-fg:#ffffff; --blue:#2563eb; --ok:#16a34a; --warn:#d97706; --bad:#dc2626;
+    --shadow:0 1px 2px rgba(0,0,0,0.03);
+  }
+  [data-theme="dark"] {
+    --bg:#0b0f17; --surf:#111827; --surf2:#0f172a; --surf3:#1e293b;
+    --border:rgba(255,255,255,0.1); --text:#f8fafc; --muted:#94a3b8; --muted2:#64748b;
+    --accent:#f8fafc; --accent-fg:#0f172a; --blue:#3b82f6; --ok:#4ade80; --warn:#fbbf24; --bad:#f87171;
+    --shadow:none;
+  }
   * { box-sizing:border-box; margin:0; padding:0; }
-  body { background:var(--bg); color:var(--text); font-family:Inter,system-ui,sans-serif; min-height:100vh; display:flex; line-height:1.55; }
-  .sidebar { width:230px; background:var(--sidebar); border-right:1px solid var(--border); padding:22px 14px; display:flex; flex-direction:column; gap:18px; flex-shrink:0; }
-  .logo { display:flex; align-items:center; gap:10px; padding:0 8px; }
-  .logo-mark { width:30px; height:30px; border-radius:8px; background:var(--accent); color:#fff; display:flex; align-items:center; justify-content:center; font-weight:800; font-family:monospace; }
-  .logo span { font-weight:700; font-size:1.05rem; }
-  .nav { display:flex; flex-direction:column; gap:5px; }
-  .nav-btn { text-align:left; background:transparent; border:none; color:var(--muted); padding:10px 12px; border-radius:10px; font-size:0.9rem; font-weight:500; cursor:pointer; display:flex; align-items:center; gap:10px; transition:background 0.15s; }
-  .nav-btn:hover { background:var(--surf2); color:var(--text); }
-  .nav-btn.active { background:rgba(249,115,22,0.14); color:var(--accent); font-weight:600; }
-  .side-foot { margin-top:auto; padding:12px; background:var(--surf2); border:1px solid var(--border); border-radius:10px; font-size:0.8rem; color:var(--muted); }
-  .side-foot strong { color:var(--ok); }
-  .main { flex:1; display:flex; flex-direction:column; min-width:0; }
-  .topbar { height:62px; border-bottom:1px solid var(--border); padding:0 28px; display:flex; align-items:center; justify-content:space-between; gap:12px; background:var(--sidebar); }
-  .endpoint-pill { font-family:monospace; font-size:0.8rem; background:var(--surf2); border:1px solid var(--border); padding:6px 14px; border-radius:999px; color:var(--cyan); cursor:pointer; }
-  .top-actions { display:flex; gap:10px; align-items:center; }
-  .content { padding:28px; max-width:1080px; width:100%; display:flex; flex-direction:column; gap:20px; }
+  body { background:var(--bg); color:var(--text); font-family:Inter,-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif; min-height:100vh; display:flex; flex-direction:column; line-height:1.5; -webkit-font-smoothing:antialiased; }
+  button, input, select, textarea { font-family:inherit; }
+
+  .topbar { height:56px; border-bottom:1px solid var(--border); padding:0 24px; display:flex; align-items:center; justify-content:space-between; gap:16px; background:var(--bg); position:sticky; top:0; z-index:30; }
+  .brand { display:flex; align-items:center; gap:9px; font-weight:700; font-size:0.95rem; letter-spacing:-0.01em; white-space:nowrap; cursor:pointer; }
+  .brand-dot { width:10px; height:10px; border-radius:50%; background:var(--text); display:inline-block; }
+  .topnav { display:flex; align-items:center; gap:4px; overflow-x:auto; }
+  .nav-tab { background:transparent; border:none; color:var(--muted); padding:16px 12px; font-size:0.875rem; font-weight:500; cursor:pointer; border-bottom:2px solid transparent; transition:color 0.15s; white-space:nowrap; }
+  .nav-tab:hover { color:var(--text); }
+  .nav-tab.active { color:var(--text); font-weight:600; border-bottom-color:var(--text); }
+  .top-right { display:flex; align-items:center; gap:8px; }
+  .kbd-btn { background:var(--surf2); border:1px solid var(--border); color:var(--muted); padding:5px 10px; border-radius:8px; font-size:0.78rem; cursor:pointer; display:flex; align-items:center; gap:6px; }
+  .kbd-btn:hover { color:var(--text); border-color:var(--muted2); }
+  .icon-btn { background:var(--surf); border:1px solid var(--border); color:var(--text); padding:6px 10px; border-radius:8px; font-size:0.8rem; cursor:pointer; }
+  .icon-btn:hover { background:var(--surf2); }
+
+  .page { max-width:1160px; width:100%; margin:0 auto; padding:28px 24px 48px; flex:1; }
   .view { display:none; flex-direction:column; gap:20px; }
   .view.active { display:flex; }
-  .guide-card { background:linear-gradient(135deg, rgba(56,189,248,0.08), rgba(249,115,22,0.08)); border:1px solid var(--border); border-radius:14px; padding:22px; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:16px; }
-  .guide-steps { display:flex; flex-wrap:wrap; gap:12px; margin-top:8px; font-size:0.86rem; color:var(--muted); }
-  .guide-steps span { background:var(--surf); border:1px solid var(--border); padding:5px 11px; border-radius:8px; color:var(--text); }
-  .stats { display:grid; grid-template-columns:repeat(auto-fit,minmax(180px,1fr)); gap:14px; }
-  .card { background:var(--surf); border:1px solid var(--border); border-radius:14px; padding:20px; }
-  .stat-lbl { font-size:0.74rem; color:var(--muted); text-transform:uppercase; letter-spacing:0.06em; margin-bottom:6px; }
-  .stat-val { font-size:1.65rem; font-weight:700; color:var(--cyan); }
-  .grid-cards { display:grid; grid-template-columns:repeat(auto-fill,minmax(260px,1fr)); gap:14px; }
-  .prov-card { background:var(--surf); border:1px solid var(--border); border-radius:12px; padding:16px; display:flex; flex-direction:column; gap:10px; }
-  .prov-head { display:flex; justify-content:space-between; align-items:center; }
-  .pill { font-size:0.7rem; font-weight:700; padding:3px 9px; border-radius:999px; }
-  .pill-healthy { background:rgba(74,222,128,0.14); color:var(--ok); }
-  .pill-cooldown { background:rgba(251,191,36,0.14); color:var(--warn); }
-  .pill-unconfigured { background:var(--surf2); color:var(--muted); }
-  .row { display:flex; flex-wrap:wrap; gap:10px; align-items:center; }
-  input, select { background:var(--surf2); border:1px solid var(--border); color:var(--text); padding:10px 12px; border-radius:9px; font-size:0.88rem; font-family:inherit; }
-  input[type="text"], input[type="password"] { flex:1; min-width:180px; }
-  button.btn { background:var(--accent); color:#fff; border:none; padding:9px 16px; border-radius:9px; font-weight:600; cursor:pointer; font-size:0.86rem; }
-  button.sec { background:var(--surf2); border:1px solid var(--border); color:var(--text); padding:8px 13px; border-radius:9px; font-weight:500; cursor:pointer; font-size:0.84rem; }
-  button.del { background:rgba(248,113,113,0.14); border:none; color:var(--bad); padding:6px 10px; border-radius:7px; font-size:0.76rem; font-weight:600; cursor:pointer; }
-  .chip { background:var(--surf2); border:1px solid var(--border); color:var(--muted); padding:6px 12px; border-radius:999px; font-size:0.8rem; cursor:pointer; }
-  .chip:hover { color:var(--text); border-color:var(--cyan); }
-  pre { background:var(--surf2); border:1px solid var(--border); padding:14px; border-radius:10px; overflow-x:auto; font-family:monospace; font-size:0.82rem; color:var(--text); }
-  .code-head { display:flex; justify-content:space-between; align-items:center; margin-bottom:10px; }
-  .chat-box { display:flex; flex-direction:column; gap:12px; min-height:280px; max-height:440px; overflow-y:auto; padding:16px; background:var(--surf2); border:1px solid var(--border); border-radius:12px; }
-  .msg { padding:12px 15px; border-radius:12px; font-size:0.92rem; max-width:86%; white-space:pre-wrap; }
-  .msg.user { align-self:flex-end; background:var(--accent); color:#fff; }
-  .msg.ai { align-self:flex-start; background:var(--surf); border:1px solid var(--border); }
-  .msg-meta { font-family:monospace; font-size:0.72rem; color:var(--cyan); margin-bottom:4px; }
-  @media (max-width: 780px) {
-    body { flex-direction:column; }
-    .sidebar { width:100%; flex-direction:row; align-items:center; overflow-x:auto; padding:12px 16px; }
-    .nav { flex-direction:row; }
-    .side-foot { display:none; }
+  .page-head { display:flex; justify-content:space-between; align-items:flex-start; flex-wrap:wrap; gap:14px; }
+  .page-title { font-size:1.75rem; font-weight:700; letter-spacing:-0.025em; line-height:1.2; }
+  .page-sub { color:var(--muted); font-size:0.92rem; margin-top:4px; }
+
+  .card { background:var(--surf); border:1px solid var(--border); border-radius:14px; padding:20px; box-shadow:var(--shadow); }
+  .pills { display:flex; flex-wrap:wrap; gap:6px; align-items:center; }
+  .pill-tab { background:transparent; border:1px solid transparent; color:var(--muted); padding:6px 14px; border-radius:999px; font-size:0.84rem; font-weight:500; cursor:pointer; }
+  .pill-tab:hover { color:var(--text); background:var(--surf2); }
+  .pill-tab.active { background:var(--accent); color:var(--accent-fg); font-weight:600; }
+  .seg { display:inline-flex; background:var(--surf2); border:1px solid var(--border); border-radius:10px; padding:3px; gap:2px; flex-wrap:wrap; }
+  .seg button { background:transparent; border:none; color:var(--muted); padding:6px 12px; border-radius:7px; font-size:0.82rem; font-weight:500; cursor:pointer; }
+  .seg button.active { background:var(--accent); color:var(--accent-fg); font-weight:600; }
+
+  .btn-primary { background:var(--accent); color:var(--accent-fg); border:none; padding:8px 14px; border-radius:9px; font-size:0.84rem; font-weight:600; cursor:pointer; display:inline-flex; align-items:center; gap:6px; }
+  .btn-primary:hover { opacity:0.9; }
+  .btn-sec { background:var(--surf); border:1px solid var(--border); color:var(--text); padding:7px 13px; border-radius:9px; font-size:0.82rem; font-weight:500; cursor:pointer; display:inline-flex; align-items:center; gap:6px; }
+  .btn-sec:hover { background:var(--surf2); }
+  .btn-del { background:transparent; border:1px solid rgba(220,38,38,0.25); color:var(--bad); padding:5px 10px; border-radius:7px; font-size:0.76rem; font-weight:600; cursor:pointer; }
+  input[type="text"], input[type="password"], select, textarea {
+    background:var(--surf); border:1px solid var(--border); color:var(--text);
+    padding:8px 12px; border-radius:9px; font-size:0.86rem; outline:none;
+  }
+  input:focus, select:focus, textarea:focus { border-color:var(--text); }
+
+  .progress-track { height:9px; background:var(--surf3); border-radius:999px; overflow:hidden; margin:12px 0 16px; }
+  .progress-fill { height:100%; background:var(--blue); border-radius:999px; transition:width 0.3s ease; }
+  .budget-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px 36px; }
+  .budget-row { display:flex; justify-content:space-between; align-items:center; font-size:0.84rem; padding:3px 0; }
+  .budget-name { display:flex; align-items:center; gap:8px; font-weight:500; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .dot-blue { width:7px; height:7px; border-radius:50%; background:var(--blue); flex-shrink:0; }
+  .dot-ok { width:7px; height:7px; border-radius:50%; background:var(--ok); flex-shrink:0; }
+  .dot-warn { width:7px; height:7px; border-radius:50%; background:var(--warn); flex-shrink:0; }
+  .dot-muted { width:7px; height:7px; border-radius:50%; background:var(--muted2); flex-shrink:0; }
+  .mono-muted { font-family:ui-monospace,SFMono-Regular,Menlo,monospace; font-size:0.8rem; color:var(--muted); white-space:nowrap; }
+
+  .pg-wrap { display:grid; grid-template-columns:220px 1fr 270px; border:1px solid var(--border); border-radius:14px; overflow:hidden; min-height:620px; background:var(--surf); }
+  .pg-left { border-right:1px solid var(--border); padding:14px; display:flex; flex-direction:column; gap:10px; background:var(--surf); }
+  .pg-hist-item { text-align:left; background:transparent; border:none; padding:8px 10px; border-radius:8px; font-size:0.83rem; color:var(--muted); cursor:pointer; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .pg-hist-item.active, .pg-hist-item:hover { background:var(--surf3); color:var(--text); }
+  .pg-center { display:flex; flex-direction:column; background:var(--bg); min-width:0; }
+  .pg-messages { flex:1; padding:24px; overflow-y:auto; display:flex; flex-direction:column; gap:18px; max-height:540px; }
+  .msg-user { align-self:flex-end; background:var(--accent); color:var(--accent-fg); padding:9px 16px; border-radius:18px; font-size:0.9rem; max-width:75%; white-space:pre-wrap; }
+  .msg-ai { align-self:flex-start; max-width:88%; font-size:0.92rem; white-space:pre-wrap; }
+  .msg-ai-meta { font-family:ui-monospace,monospace; font-size:0.75rem; color:var(--muted); margin-top:6px; display:flex; align-items:center; gap:6px; }
+  .pg-input-wrap { padding:14px 20px 18px; }
+  .pg-input-pill { display:flex; align-items:center; gap:8px; background:var(--surf2); border:1px solid var(--border); border-radius:999px; padding:6px 10px 6px 16px; }
+  .pg-input-pill input { flex:1; border:none; background:transparent; padding:6px 4px; font-size:0.9rem; }
+  .pg-right { border-left:1px solid var(--border); padding:16px; display:flex; flex-direction:column; gap:14px; background:var(--surf); overflow-y:auto; }
+  .field-lbl { font-size:0.78rem; font-weight:600; color:var(--text); margin-bottom:5px; display:block; }
+
+  .key-row { display:flex; align-items:center; justify-content:space-between; padding:12px 14px; border-bottom:1px solid var(--border); gap:12px; }
+  .key-row:last-child { border-bottom:none; }
+  .switch { position:relative; display:inline-block; width:36px; height:20px; flex-shrink:0; }
+  .switch input { opacity:0; width:0; height:0; }
+  .slider { position:absolute; cursor:pointer; inset:0; background:var(--surf3); border:1px solid var(--border); transition:.2s; border-radius:999px; }
+  .slider:before { position:absolute; content:""; height:14px; width:14px; left:2px; bottom:2px; background:var(--text); transition:.2s; border-radius:50%; }
+  .switch input:checked + .slider { background:var(--accent); border-color:var(--accent); }
+  .switch input:checked + .slider:before { transform:translateX(16px); background:var(--accent-fg); }
+  .badge-count { background:var(--surf3); color:var(--text); font-size:0.74rem; font-weight:600; padding:2px 8px; border-radius:999px; }
+
+  .agents-grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(300px,1fr)); gap:14px; }
+  .agent-card { background:var(--surf); border:1px solid var(--border); border-radius:14px; padding:18px; display:flex; flex-direction:column; gap:10px; box-shadow:var(--shadow); }
+  .agent-top { display:flex; justify-content:space-between; align-items:center; }
+  .agent-icon { width:34px; height:34px; border-radius:9px; background:var(--surf2); border:1px solid var(--border); display:flex; align-items:center; justify-content:center; font-weight:700; font-size:0.85rem; }
+  .agent-tag { font-size:0.75rem; color:var(--muted); }
+  .agent-desc { font-size:0.84rem; color:var(--muted); flex:1; }
+
+  .stats-4 { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:12px; }
+  .stat-card { background:var(--surf); border:1px solid var(--border); border-radius:14px; padding:16px 18px; box-shadow:var(--shadow); }
+  .stat-k { font-size:0.72rem; font-weight:600; letter-spacing:0.05em; color:var(--muted); text-transform:uppercase; }
+  .stat-v { font-size:1.6rem; font-weight:700; margin-top:8px; letter-spacing:-0.02em; }
+  .chart-empty { height:120px; display:flex; align-items:center; justify-content:center; color:var(--muted); font-size:0.88rem; }
+
+  .modal-bg { position:fixed; inset:0; background:rgba(0,0,0,0.45); display:none; align-items:center; justify-content:center; z-index:50; padding:16px; }
+  .modal-bg.open { display:flex; }
+  .modal { background:var(--surf); border:1px solid var(--border); border-radius:16px; max-width:600px; width:100%; padding:22px; display:flex; flex-direction:column; gap:14px; box-shadow:0 20px 50px rgba(0,0,0,0.2); }
+  pre { background:var(--surf2); border:1px solid var(--border); padding:12px 14px; border-radius:10px; overflow-x:auto; font-family:ui-monospace,SFMono-Regular,Menlo,monospace; font-size:0.8rem; color:var(--text); }
+
+  @media (max-width: 900px) {
+    .pg-wrap { grid-template-columns:1fr; }
+    .pg-left, .pg-right { border:none; border-bottom:1px solid var(--border); }
+    .stats-4 { grid-template-columns:repeat(2,minmax(0,1fr)); }
+    .budget-grid { grid-template-columns:1fr; }
   }
 </style>
 </head>
 <body>
-<aside class="sidebar">
-  <div class="logo">
-    <div class="logo-mark">FL</div>
-    <span>FreeLLMRouter</span>
-  </div>
-  <nav class="nav">
-    <button class="nav-btn active" data-view="overview" onclick="switchView('overview', this)">🏠 Home</button>
-    <button class="nav-btn" data-view="playground" onclick="switchView('playground', this)">💬 Playground</button>
-    <button class="nav-btn" data-view="providers" onclick="switchView('providers', this)">🔑 API Keys</button>
-    <button class="nav-btn" data-view="models" onclick="switchView('models', this)">🧠 Models</button>
-    <button class="nav-btn" data-view="clients" onclick="switchView('clients', this)">⚡ Connect Apps</button>
-  </nav>
-  <div class="side-foot">
-    <div>Status: <strong>Running Locally</strong></div>
-    <div>Keys Encrypted</div>
-  </div>
-</aside>
 
-<div class="main">
-  <header class="topbar">
-    <button type="button" class="endpoint-pill" id="copy-url-btn" onclick="copyText('http://127.0.0.1:8080/v1', this)">http://127.0.0.1:8080/v1 (Click to Copy)</button>
-    <div class="top-actions">
-      <button class="sec" id="theme-btn" onclick="toggleTheme()">☀️ White</button>
-      <button class="sec" onclick="refresh()">↻ Refresh</button>
+<header class="topbar">
+  <div style="display:flex;align-items:center;gap:22px;min-width:0">
+    <div class="brand" onclick="switchView('models')">
+      <span class="brand-dot"></span>
+      <span>FreeLLMRouter</span>
     </div>
-  </header>
+    <nav class="topnav">
+      <button class="nav-tab active" data-view="models" onclick="switchView('models')">Models</button>
+      <button class="nav-tab" data-view="playground" onclick="switchView('playground')">Playground</button>
+      <button class="nav-tab" data-view="keys" onclick="switchView('keys')">Keys</button>
+      <button class="nav-tab" data-view="agents" onclick="switchView('agents')">Agents</button>
+      <button class="nav-tab" data-view="analytics" onclick="switchView('analytics')">Analytics</button>
+    </nav>
+  </div>
+  <div class="top-right">
+    <button class="kbd-btn" onclick="openPalette()">🔍 Ctrl K</button>
+    <button class="icon-btn" id="copy-url-btn" onclick="copyText(location.origin + '/v1', this)">/v1 URL</button>
+    <button class="icon-btn" id="theme-btn" onclick="toggleTheme()">🌙 Dark</button>
+  </div>
+</header>
 
-  <div class="content">
-    <!-- VIEW 1: HOME / OVERVIEW -->
-    <section id="view-overview" class="view active">
-      <div class="guide-card" id="guide-card">
+<main class="page">
+  <section id="view-models" class="view active">
+    <div class="page-head">
+      <div>
+        <h1 class="page-title">Models</h1>
+        <p class="page-sub">Pick a routing strategy. Live scores and monthly free token budgets update automatically.</p>
+      </div>
+      <button class="btn-primary" onclick="switchView('playground')">Open Playground &rarr;</button>
+    </div>
+
+    <div class="pills" id="model-cat-pills">
+      <button class="pill-tab active" onclick="setModelCat(this)">Chat models</button>
+      <button class="pill-tab" onclick="setModelCat(this)">Embeddings</button>
+      <button class="pill-tab" onclick="setModelCat(this)">Search</button>
+      <button class="pill-tab" onclick="setModelCat(this)">Local</button>
+    </div>
+
+    <div class="card">
+      <div style="display:flex;justify-content:space-between;align-items:baseline;flex-wrap:wrap;gap:8px">
+        <strong style="font-size:0.95rem">Monthly token budget</strong>
+        <span style="font-size:0.86rem;color:var(--muted)" id="budget-summary">0 remaining &middot; 100% of 0 &middot; 0 used</span>
+      </div>
+      <div class="progress-track"><div class="progress-fill" id="budget-bar" style="width:100%"></div></div>
+      <div class="budget-grid" id="budget-grid"></div>
+    </div>
+
+    <div class="card">
+      <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:12px">
+        <strong style="font-size:0.95rem">Routing strategy</strong>
+        <span class="mono-muted" id="strategy-weights">reliability 35% &middot; speed 55% &middot; intelligence 10%</span>
+      </div>
+      <div class="seg" id="strategy-seg">
+        <button data-s="manual" onclick="setStrategy('manual')">Manual</button>
+        <button data-s="balanced" onclick="setStrategy('balanced')">Balanced</button>
+        <button data-s="smartest" onclick="setStrategy('smartest')">Smartest</button>
+        <button data-s="fastest" class="active" onclick="setStrategy('fastest')">Fastest</button>
+        <button data-s="reliable" onclick="setStrategy('reliable')">Most reliable</button>
+      </div>
+      <p style="font-size:0.82rem;color:var(--muted);margin-top:12px">Scores update from live traffic. Active failover order across your configured providers is shown below.</p>
+    </div>
+
+    <div class="card">
+      <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:12px">
         <div>
-          <h2 style="font-size:1.25rem;margin-bottom:4px" id="guide-title">Welcome! 3 Simple Steps to Start</h2>
-          <div class="guide-steps" id="guide-steps">
-            <span>1. Add a free key (Groq / Gemini)</span>
-            <span>2. Open Playground &amp; test</span>
-            <span>3. Connect Claude or Python</span>
+          <strong style="font-size:0.95rem">Fallback chains &amp; available models</strong>
+          <p style="font-size:0.82rem;color:var(--muted)">Callable via <code style="font-family:monospace">auto</code> or exact <code style="font-family:monospace">provider/model</code> in <code style="font-family:monospace">/v1/chat/completions</code></p>
+        </div>
+        <input type="text" id="model-search" placeholder="Filter models..." oninput="renderModelsList()" style="width:220px" />
+      </div>
+      <div id="models-list"></div>
+    </div>
+  </section>
+
+  <section id="view-playground" class="view">
+    <div class="pg-wrap">
+      <aside class="pg-left">
+        <button class="btn-sec" style="width:100%;justify-content:center" onclick="newChat()">+ New chat</button>
+        <div id="pg-history" style="display:flex;flex-direction:column;gap:4px">
+          <button class="pg-hist-item active">Current session</button>
+        </div>
+      </aside>
+
+      <div class="pg-center">
+        <div class="pg-messages" id="chat-box">
+          <div class="msg-ai">
+            <div>Hi! Send a message below to test your FreeLLMRouter gateway with automatic failover.</div>
+            <div class="msg-ai-meta">✦ FreeLLMRouter &middot; ready</div>
           </div>
         </div>
-        <button class="btn" id="guide-cta" onclick="switchView('providers', document.querySelector('[data-view=providers]'))">+ Add Free Key</button>
-      </div>
-
-      <div class="stats">
-        <div class="card"><div class="stat-lbl">Ready Providers</div><div class="stat-val" id="m-active">0 / 14</div></div>
-        <div class="card"><div class="stat-lbl">Chats Sent</div><div class="stat-val" id="m-req">0</div></div>
-        <div class="card"><div class="stat-lbl">Tokens Used</div><div class="stat-val" id="m-tok">0</div></div>
-        <div class="card"><div class="stat-lbl">Token Balance</div><div class="stat-val" style="color:var(--ok)" id="m-bal">0</div></div>
-      </div>
-
-      <div class="card">
-        <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:8px">
-          <div>
-            <h3>Monthly Free Token Balance</h3>
-            <p style="font-size:0.84rem;color:var(--muted)">Remaining estimated free-tier tokens across your active providers</p>
-          </div>
-          <span style="font-family:monospace;font-size:0.84rem;color:var(--ok)" id="bal-label">0 / 0 left</span>
-        </div>
-        <div style="height:10px;background:var(--surf2);border-radius:999px;overflow:hidden;border:1px solid var(--border)">
-          <div id="bal-fill" style="height:100%;width:100%;background:linear-gradient(90deg,var(--ok),var(--cyan));transition:width 0.3s"></div>
-        </div>
-      </div>
-
-      <div class="card">
-        <h3 style="margin-bottom:12px">Your Ready Providers</h3>
-        <div class="grid-cards" id="overview-providers"></div>
-      </div>
-    </section>
-
-    <!-- VIEW 2: PLAYGROUND -->
-    <section id="view-playground" class="view">
-      <div class="card" style="display:flex;flex-direction:column;gap:14px">
-        <div class="row" style="justify-content:space-between">
-          <h3>Playground</h3>
-          <div class="row">
-            <select id="play-model" style="min-width:220px"><option value="auto">Auto (Best Available)</option></select>
-            <button class="sec" onclick="clearChat()">Clear</button>
+        <div class="pg-input-wrap">
+          <div class="pg-input-pill">
+            <input id="play-input" type="text" placeholder="Type a message... (↵ to send)" onkeydown="if(event.key==='Enter')sendChat()" />
+            <button class="btn-primary" style="border-radius:999px;padding:7px 15px" onclick="sendChat()">Send</button>
           </div>
         </div>
-        <div class="row">
-          <button type="button" class="chip" onclick="useChip('Explain DNS in 2 simple lines.')">Explain DNS</button>
-          <button type="button" class="chip" onclick="useChip('Write a short Python function to reverse a string.')">Python Tip</button>
-          <button type="button" class="chip" onclick="useChip('Give me 3 tips to keep API keys safe.')">Security Tips</button>
-        </div>
-        <div class="chat-box" id="chat-box">
-          <div class="msg ai"><div class="msg-meta">FreeLLMRouter</div>Hi! Type anything below or click a quick suggestion above.</div>
-        </div>
-        <div class="row">
-          <input id="play-input" type="text" placeholder="Ask anything..." onkeydown="if(event.key==='Enter')sendChat()" />
-          <button class="btn" onclick="sendChat()">Send &rarr;</button>
-        </div>
       </div>
-    </section>
 
-    <!-- VIEW 3: API KEYS -->
-    <section id="view-providers" class="view">
-      <div class="card">
-        <h3 style="margin-bottom:6px">Add a Free API Key</h3>
-        <p style="font-size:0.86rem;color:var(--muted);margin-bottom:12px">Your keys stay encrypted on your own computer. Add 1 or more keys — we switch automatically if one hits a limit.</p>
-        <div class="row">
-          <select id="key-provider"></select>
-          <input id="key-value" type="password" placeholder="Paste key (e.g. gsk_..., AIza..., hf_...)" />
-          <button class="btn" onclick="saveKey()">Save Key</button>
+      <aside class="pg-right">
+        <strong style="font-size:0.92rem">Settings</strong>
+        <div>
+          <label class="field-lbl">Model</label>
+          <select id="play-model" style="width:100%"><option value="auto">Auto (fallback chain)</option></select>
         </div>
-        <div id="key-msg" style="font-size:0.84rem;color:var(--ok);margin-top:8px"></div>
-      </div>
-      <div class="grid-cards" id="providers-grid"></div>
-    </section>
+        <div>
+          <label class="field-lbl">System prompt</label>
+          <textarea id="play-system" rows="3" style="width:100%;resize:vertical" placeholder="Optional. Sent as a system message before your chat."></textarea>
+        </div>
+        <div>
+          <label class="field-lbl">Sampling</label>
+          <p style="font-size:0.76rem;color:var(--muted);margin-bottom:8px">Optional controls sent with your request.</p>
+          <div style="display:flex;justify-content:space-between;font-size:0.8rem"><span>Temperature</span><span id="temp-val">0.7</span></div>
+          <input id="play-temp" type="range" min="0" max="1.5" step="0.1" value="0.7" style="width:100%;margin:4px 0 10px" oninput="document.getElementById('temp-val').textContent=this.value" />
+          <div style="display:flex;justify-content:space-between;font-size:0.8rem;margin-bottom:4px"><span>Max tokens</span></div>
+          <input id="play-max" type="text" value="1024" style="width:100%" />
+        </div>
+      </aside>
+    </div>
+  </section>
 
-    <!-- VIEW 4: MODELS -->
-    <section id="view-models" class="view">
-      <div class="card">
-        <div class="row" style="justify-content:space-between;margin-bottom:14px">
-          <div><h3>Available Models</h3><p style="font-size:0.84rem;color:var(--muted)">Pick any model to chat or copy its name</p></div>
-          <input type="text" id="model-search" placeholder="Search (gpt-oss, gemini, llama)..." oninput="renderModels()" style="max-width:300px" />
-        </div>
-        <div class="grid-cards" id="models-grid"></div>
+  <section id="view-keys" class="view">
+    <div class="page-head">
+      <div>
+        <h1 class="page-title">Keys</h1>
+        <p class="page-sub">Provider credentials encrypted locally on your machine. Add multiple keys for automatic rotation.</p>
       </div>
-    </section>
+      <div style="display:flex;gap:8px;flex-wrap:wrap">
+        <button class="btn-sec" onclick="refresh()">Check all</button>
+        <button class="btn-primary" onclick="openAddKeyModal()">+ Add key</button>
+      </div>
+    </div>
 
-    <!-- VIEW 5: CONNECT APPS -->
-    <section id="view-clients" class="view">
-      <div class="card">
-        <div class="code-head">
-          <h3>Claude Code — Linux / macOS</h3>
-          <button type="button" class="sec" onclick="copyPre(this)">Copy</button>
+    <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:12px">
+      <span style="font-size:0.86rem;color:var(--muted)" id="keys-summary">0 of 14 providers configured</span>
+      <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap">
+        <input type="text" id="key-filter" placeholder="Filter providers..." oninput="renderKeys()" style="width:220px" />
+        <div class="seg" id="key-state-seg">
+          <button class="active" onclick="setKeyFilter('all', this)">All</button>
+          <button onclick="setKeyFilter('healthy', this)">Healthy</button>
+          <button onclick="setKeyFilter('issues', this)">Issues</button>
+          <button onclick="setKeyFilter('disabled', this)">Disabled</button>
         </div>
-        <pre class="dynamic-origin">export ANTHROPIC_BASE_URL="http://127.0.0.1:8080"
-export ANTHROPIC_AUTH_TOKEN="local"
-claude</pre>
       </div>
-      <div class="card">
-        <div class="code-head">
-          <h3>Claude Code — Windows (PowerShell)</h3>
-          <button type="button" class="sec" onclick="copyPre(this)">Copy</button>
-        </div>
-        <pre class="dynamic-origin">$env:ANTHROPIC_BASE_URL="http://127.0.0.1:8080"
-$env:ANTHROPIC_AUTH_TOKEN="local"
-claude</pre>
-      </div>
-      <div class="card">
-        <div class="code-head">
-          <h3>Cursor / Continue / OpenAI-Compatible Apps</h3>
-          <button type="button" class="sec" onclick="copyPre(this)">Copy</button>
-        </div>
-        <pre class="dynamic-origin">Base URL: http://127.0.0.1:8080/v1
-API Key : local
-Model   : auto</pre>
-      </div>
-      <div class="card">
-        <div class="code-head">
-          <h3>Python OpenAI SDK</h3>
-          <button type="button" class="sec" onclick="copyPre(this)">Copy</button>
-        </div>
-        <pre class="dynamic-origin">from openai import OpenAI
+    </div>
 
-client = OpenAI(base_url="http://127.0.0.1:8080/v1", api_key="local")
-res = client.chat.completions.create(
-    model="auto",
-    messages=[{"role": "user", "content": "Hello!"}],
-)
-print(res.choices[0].message.content)</pre>
+    <div class="card" style="padding:0;overflow:hidden" id="keys-list"></div>
+  </section>
+
+  <section id="view-agents" class="view">
+    <div class="page-head">
+      <div>
+        <h1 class="page-title">Coding agents</h1>
+        <p class="page-sub">Connect your coding tools to your FreeLLMRouter gateway.</p>
       </div>
-    </section>
+      <input type="text" id="agent-search" placeholder="Find agent..." oninput="renderAgents()" style="width:230px" />
+    </div>
+    <div class="agents-grid" id="agents-grid"></div>
+  </section>
+
+  <section id="view-analytics" class="view">
+    <div class="page-head">
+      <div>
+        <h1 class="page-title">Analytics</h1>
+        <p class="page-sub">Request volume, latency, token usage, and estimated API savings.</p>
+      </div>
+      <div class="seg">
+        <button onclick="refresh()">24h</button>
+        <button class="active" onclick="refresh()">7d</button>
+        <button onclick="refresh()">30d</button>
+      </div>
+    </div>
+
+    <div class="stats-4">
+      <div class="stat-card"><div class="stat-k">Requests</div><div class="stat-v" id="an-req">0</div></div>
+      <div class="stat-card"><div class="stat-k">Success rate</div><div class="stat-v" id="an-rate">0%</div></div>
+      <div class="stat-card"><div class="stat-k">Input tokens</div><div class="stat-v" id="an-in">0</div></div>
+      <div class="stat-card"><div class="stat-k">Output tokens</div><div class="stat-v" id="an-out">0</div></div>
+      <div class="stat-card"><div class="stat-k">Avg latency</div><div class="stat-v" id="an-lat">0 ms</div></div>
+      <div class="stat-card"><div class="stat-k">P95 latency</div><div class="stat-v" id="an-p95">—</div></div>
+      <div class="stat-card"><div class="stat-k">Failovers</div><div class="stat-v" id="an-fail">0</div></div>
+      <div class="stat-card"><div class="stat-k">Est. savings</div><div class="stat-v" id="an-save">$0.00</div></div>
+    </div>
+
+    <div class="card">
+      <strong style="font-size:0.92rem">Requests over time</strong>
+      <div id="chart-req" class="chart-empty">No data yet</div>
+    </div>
+    <div class="card">
+      <strong style="font-size:0.92rem">Tokens over time</strong>
+      <div id="chart-tok" class="chart-empty">No data yet</div>
+    </div>
+  </section>
+</main>
+
+<div class="modal-bg" id="key-modal" onclick="if(event.target===this)closeModal('key-modal')">
+  <div class="modal">
+    <div style="display:flex;justify-content:space-between;align-items:center">
+      <h3>Add API Key</h3>
+      <button class="btn-sec" onclick="closeModal('key-modal')">✕</button>
+    </div>
+    <p style="font-size:0.84rem;color:var(--muted)">Keys are encrypted locally with your machine vault.</p>
+    <div>
+      <label class="field-lbl">Provider</label>
+      <select id="key-provider" style="width:100%"></select>
+    </div>
+    <div>
+      <label class="field-lbl">API Key</label>
+      <input id="key-value" type="password" placeholder="Paste key (e.g. gsk_..., AIza..., hf_...)" style="width:100%" />
+    </div>
+    <div id="key-msg" style="font-size:0.82rem;color:var(--ok)"></div>
+    <div style="display:flex;justify-content:flex-end;gap:8px">
+      <button class="btn-sec" onclick="closeModal('key-modal')">Cancel</button>
+      <button class="btn-primary" onclick="saveKey()">Save Key</button>
+    </div>
+  </div>
+</div>
+
+<div class="modal-bg" id="agent-modal" onclick="if(event.target===this)closeModal('agent-modal')">
+  <div class="modal">
+    <div style="display:flex;justify-content:space-between;align-items:center">
+      <h3 id="agent-modal-title">Connect Agent</h3>
+      <button class="btn-sec" onclick="closeModal('agent-modal')">✕</button>
+    </div>
+    <div class="seg" id="os-seg">
+      <button class="active" onclick="setAgentOS('unix', this)">Linux / macOS</button>
+      <button onclick="setAgentOS('win', this)">Windows PowerShell</button>
+    </div>
+    <pre id="agent-modal-code"></pre>
+    <div style="display:flex;justify-content:flex-end;gap:8px">
+      <button class="btn-primary" onclick="copyText(document.getElementById('agent-modal-code').textContent, this)">Copy Command</button>
+    </div>
+  </div>
+</div>
+
+<div class="modal-bg" id="pal-modal" onclick="if(event.target===this)closeModal('pal-modal')">
+  <div class="modal" style="max-width:460px">
+    <input type="text" id="pal-input" placeholder="Jump to Models, Playground, Keys, Agents, Analytics..." oninput="filterPalette()" autofocus />
+    <div id="pal-list" style="display:flex;flex-direction:column;gap:4px"></div>
   </div>
 </div>
 
 <script>
-let cachedData = null;
+let lastHealth = null;
+let keyFilterMode = 'all';
+let currentAgent = null;
+let currentOS = 'unix';
+let chatHistory = [];
 
-function copyText(txt, btn) {
+const AGENTS = [
+  { id:'claude', icon:'✳', name:'Claude Code', tag:'Terminal', desc:"Anthropic's terminal agent: plans, edits files, and runs commands in your repo.",
+    unix: (u)=>`export ANTHROPIC_BASE_URL="${u.replace('/v1','')}"\nexport ANTHROPIC_AUTH_TOKEN="freellmrouter"\nclaude`,
+    win:  (u)=>`$env:ANTHROPIC_BASE_URL="${u.replace('/v1','')}"\n$env:ANTHROPIC_AUTH_TOKEN="freellmrouter"\nclaude` },
+  { id:'cline', icon:'🤖', name:'Cline', tag:'Editor', desc:'VS Code extension for autonomous coding with OpenAI-compatible endpoints.',
+    unix: (u)=>`Base URL: ${u}\nAPI Key: freellmrouter\nModel: auto`,
+    win:  (u)=>`Base URL: ${u}\nAPI Key: freellmrouter\nModel: auto` },
+  { id:'opencode', icon:'▣', name:'OpenCode', tag:'Terminal', desc:'Provider-agnostic terminal agent with rich TUI.',
+    unix: (u)=>`export OPENAI_BASE_URL="${u}"\nexport OPENAI_API_KEY="freellmrouter"\nopencode`,
+    win:  (u)=>`$env:OPENAI_BASE_URL="${u}"\n$env:OPENAI_API_KEY="freellmrouter"\nopencode` },
+  { id:'codex', icon:'◎', name:'Codex CLI', tag:'Terminal', desc:"OpenAI's terminal coding agent pointing to your local FreeLLMRouter.",
+    unix: (u)=>`export OPENAI_BASE_URL="${u}"\nexport OPENAI_API_KEY="freellmrouter"\ncodex`,
+    win:  (u)=>`$env:OPENAI_BASE_URL="${u}"\n$env:OPENAI_API_KEY="freellmrouter"\ncodex` },
+  { id:'continue', icon:'◈', name:'Continue', tag:'Editor', desc:'VS Code and JetBrains extension for inline autocomplete and chat.',
+    unix: (u)=>`{\n  "models": [{\n    "title": "FreeLLMRouter Auto",\n    "provider": "openai",\n    "model": "auto",\n    "apiBase": "${u}",\n    "apiKey": "freellmrouter"\n  }]\n}`,
+    win:  (u)=>`{\n  "models": [{\n    "title": "FreeLLMRouter Auto",\n    "provider": "openai",\n    "model": "auto",\n    "apiBase": "${u}",\n    "apiKey": "freellmrouter"\n  }]\n}` },
+  { id:'aider', icon:'⚡', name:'Aider', tag:'Terminal', desc:'Command-line pair programmer that commits edits directly to git.',
+    unix: (u)=>`export OPENAI_API_BASE="${u}"\nexport OPENAI_API_KEY="freellmrouter"\naider --model openai/auto`,
+    win:  (u)=>`$env:OPENAI_API_BASE="${u}"\n$env:OPENAI_API_KEY="freellmrouter"\naider --model openai/auto` },
+  { id:'python', icon:'🐍', name:'Python OpenAI SDK', tag:'SDK', desc:'Drop-in replacement for any Python script using openai.OpenAI.',
+    unix: (u)=>`from openai import OpenAI\nclient = OpenAI(base_url="${u}", api_key="freellmrouter")\nresp = client.chat.completions.create(\n    model="auto",\n    messages=[{"role": "user", "content": "Hello!"}]\n)\nprint(resp.choices[0].message.content)`,
+    win:  (u)=>`from openai import OpenAI\nclient = OpenAI(base_url="${u}", api_key="freellmrouter")\nresp = client.chat.completions.create(\n    model="auto",\n    messages=[{"role": "user", "content": "Hello!"}]\n)\nprint(resp.choices[0].message.content)` },
+  { id:'curl', icon:'⌘', name:'cURL / REST API', tag:'API', desc:'Direct HTTP POST to /v1/chat/completions from any shell or app.',
+    unix: (u)=>`curl ${u}/chat/completions \\\n  -H "Content-Type: application/json" \\\n  -d '{"model":"auto","messages":[{"role":"user","content":"Hi"}]}'`,
+    win:  (u)=>`Invoke-RestMethod -Uri "${u}/chat/completions" -Method Post -ContentType "application/json" -Body '{"model":"auto","messages":[{"role":"user","content":"Hi"}]}'` }
+];
+
+function fmtTok(n) {
+  if (!n) return '0';
+  if (n >= 1e9) return (n / 1e9).toFixed(1) + 'B';
+  if (n >= 1e6) return (n / 1e6).toFixed(1) + 'M';
+  if (n >= 1e3) return (n / 1e3).toFixed(1) + 'K';
+  return String(n);
+}
+
+function switchView(id) {
+  document.querySelectorAll('.view').forEach(v => v.classList.remove('active'));
+  document.getElementById('view-' + id).classList.add('active');
+  document.querySelectorAll('.nav-tab').forEach(t => t.classList.toggle('active', t.dataset.view === id));
+}
+
+function toggleTheme() {
+  const root = document.documentElement;
+  const isDark = root.getAttribute('data-theme') === 'dark';
+  root.setAttribute('data-theme', isDark ? 'light' : 'dark');
+  document.getElementById('theme-btn').textContent = isDark ? '🌙 Dark' : '☀️ White';
+}
+
+function copyText(text, btn) {
   const done = () => {
-    const old = btn.textContent;
-    btn.textContent = 'Copied!';
-    setTimeout(() => btn.textContent = old, 1400);
+    if (!btn) return;
+    const orig = btn.textContent;
+    btn.textContent = '✓ Copied';
+    setTimeout(() => { btn.textContent = orig; }, 1400);
   };
   if (navigator.clipboard && navigator.clipboard.writeText) {
-    navigator.clipboard.writeText(txt).then(done).catch(() => {
-      fallbackCopy(txt);
-      done();
-    });
-  } else {
-    fallbackCopy(txt);
-    done();
-  }
+    navigator.clipboard.writeText(text).then(done).catch(() => { fallbackCopy(text); done(); });
+  } else { fallbackCopy(text); done(); }
 }
 
 function fallbackCopy(txt) {
   const ta = document.createElement('textarea');
-  ta.value = txt;
-  ta.style.position = 'fixed';
-  ta.style.opacity = '0';
-  document.body.appendChild(ta);
-  ta.select();
+  ta.value = txt; ta.style.position = 'fixed'; ta.style.opacity = '0';
+  document.body.appendChild(ta); ta.select();
   try { document.execCommand('copy'); } catch (e) {}
   document.body.removeChild(ta);
 }
 
-function copyPre(btn) {
-  const pre = btn.closest('.card').querySelector('pre');
-  if (pre) copyText(pre.textContent, btn);
+function setModelCat(btn) {
+  document.querySelectorAll('#model-cat-pills .pill-tab').forEach(b => b.classList.remove('active'));
+  btn.classList.add('active');
 }
 
-// Update displayed origin dynamically if running on a custom port
-(function syncOrigin() {
-  const origin = window.location.origin;
-  if (!origin || !origin.startsWith('http')) return;
-  const pill = document.getElementById('copy-url-btn');
-  if (pill) {
-    pill.textContent = origin + '/v1 (Click to Copy)';
-    pill.onclick = () => copyText(origin + '/v1', pill);
-  }
-  document.querySelectorAll('pre.dynamic-origin').forEach(pre => {
-    pre.textContent = pre.textContent.replaceAll('http://127.0.0.1:8080', origin);
-  });
-})();
-
-function toggleTheme() {
-  const cur = document.documentElement.getAttribute('data-theme') || 'dark';
-  const next = cur === 'dark' ? 'light' : 'dark';
-  document.documentElement.setAttribute('data-theme', next);
-  document.getElementById('theme-btn').textContent = next === 'light' ? '🌙 Black' : '☀️ White';
-}
-
-function switchView(id, btn) {
-  document.querySelectorAll('.view').forEach(v => v.classList.remove('active'));
-  document.querySelectorAll('.nav-btn').forEach(b => b.classList.remove('active'));
-  document.getElementById('view-' + id).classList.add('active');
-  if (btn) btn.classList.add('active');
-}
-
-function stateLabel(st) {
-  if (st === 'healthy') return 'Ready';
-  if (st === 'cooldown') return 'Cooling';
-  return 'Not Added';
+async function setStrategy(s) {
+  document.querySelectorAll('#strategy-seg button').forEach(b => b.classList.toggle('active', b.dataset.s === s));
+  const weights = {
+    manual: 'custom drag order',
+    balanced: 'reliability 40% · speed 35% · intelligence 25%',
+    smartest: 'reliability 25% · speed 15% · intelligence 60%',
+    fastest: 'reliability 35% · speed 55% · intelligence 10%',
+    reliable: 'reliability 70% · speed 20% · intelligence 10%'
+  };
+  document.getElementById('strategy-weights').textContent = weights[s] || '';
+  await fetch('/api/strategy', { method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({strategy:s}) });
+  refresh();
 }
 
 async function refresh() {
-  const res = await fetch('/health');
-  cachedData = await res.json();
-  const activeList = cachedData.providers.filter(p => p.state !== 'unconfigured');
-  document.getElementById('m-active').textContent = activeList.length + ' / ' + cachedData.providers.length;
-  document.getElementById('m-req').textContent = cachedData.total_requests;
-  const used = cachedData.total_tokens || 0;
-  const budget = cachedData.total_budget || 0;
-  const rem = cachedData.total_remaining || 0;
-  document.getElementById('m-tok').textContent = used.toLocaleString();
-  document.getElementById('m-bal').textContent = rem.toLocaleString();
-  document.getElementById('bal-label').textContent = rem.toLocaleString() + ' / ' + budget.toLocaleString() + ' left';
-  const pct = budget > 0 ? Math.max(0, Math.min(100, (rem / budget) * 100)) : 0;
-  document.getElementById('bal-fill').style.width = pct + '%';
+  try {
+    const [hRes, mRes] = await Promise.all([fetch('/health'), fetch('/v1/models')]);
+    const h = await hRes.json();
+    const m = await mRes.json();
+    lastHealth = h;
+    lastHealth._models = m.data || [];
 
-  const hasCloudKey = activeList.some(p => p.id !== 'ollama');
-  if (hasCloudKey) {
-    document.getElementById('guide-title').textContent = 'All Set! Your Free AI Gateway is Ready';
-    document.getElementById('guide-cta').textContent = 'Open Playground →';
-    document.getElementById('guide-cta').onclick = () => switchView('playground', document.querySelector('[data-view=playground]'));
-  }
+    const budget = h.total_budget || 0;
+    const rem = h.total_remaining || 0;
+    const used = h.total_tokens || 0;
+    const pct = budget ? Math.round((rem / budget) * 100) : 0;
+    document.getElementById('budget-summary').textContent = `${fmtTok(rem)} remaining · ${pct}% of ${fmtTok(budget)} · ${fmtTok(used)} used`;
+    document.getElementById('budget-bar').style.width = (budget ? pct : 0) + '%';
 
-  const sel = document.getElementById('key-provider');
-  if (!sel.options.length) {
-    cachedData.providers.filter(p => p.id !== 'ollama').forEach(p => {
-      const opt = document.createElement('option');
-      opt.value = p.id;
-      opt.textContent = p.name;
-      sel.appendChild(opt);
-    });
-  }
-
-  const playSel = document.getElementById('play-model');
-  const prevPlay = playSel.value;
-  playSel.innerHTML = '<option value="auto">Auto (Best Available)</option>';
-  activeList.forEach(p => {
-    const o = document.createElement('option');
-    o.value = p.id + '/' + p.default_model;
-    o.textContent = p.name + ' • ' + p.default_model;
-    playSel.appendChild(o);
-  });
-  if ([...playSel.options].some(o => o.value === prevPlay)) playSel.value = prevPlay;
-
-  const cardHtml = (p) => `
-    <div class="prov-card">
-      <div class="prov-head">
-        <strong>${p.name}</strong>
-        <span class="pill pill-${p.state}">${stateLabel(p.state)}</span>
+    const configured = h.providers.filter(p => p.state !== 'unconfigured' && !p.disabled);
+    const bGrid = document.getElementById('budget-grid');
+    bGrid.innerHTML = configured.length ? configured.map(p => `
+      <div class="budget-row">
+        <span class="budget-name"><span class="dot-blue"></span>${p.name} (${p.default_model})</span>
+        <span class="mono-muted">${fmtTok(p.remaining_tokens)} / ${fmtTok(p.monthly_limit)}</span>
       </div>
-      <div style="font-family:monospace;font-size:0.78rem;color:var(--muted)">${p.default_model}</div>
-      <div style="font-family:monospace;font-size:0.78rem;color:var(--ok)">${p.state !== 'unconfigured' ? 'Balance: ' + (p.remaining_tokens || 0).toLocaleString() + ' tokens' : 'Add key for ~6M tokens/mo'}</div>
-      <div class="row" style="justify-content:space-between;margin-top:auto">
-        <span style="font-size:0.78rem;color:var(--muted)">${p.successes} OK &bull; ${p.avg_latency_ms}ms</span>
-        ${p.state !== 'unconfigured' && p.id !== 'ollama' ? `<button class="del" onclick="delKey('${p.id}')">Remove</button>` : ''}
-      </div>
-    </div>`;
+    `).join('') : '<div style="color:var(--muted);font-size:0.84rem">Add a free API key in the Keys tab to see your monthly token budget.</div>';
 
-  document.getElementById('overview-providers').innerHTML = activeList.map(cardHtml).join('') || '<p style="color:var(--muted)">No API keys added yet. Click "+ Add Free Key" above to get started.</p>';
-  document.getElementById('providers-grid').innerHTML = cachedData.providers.map(cardHtml).join('');
-  renderModels();
+    if (h.routing_strategy) {
+      document.querySelectorAll('#strategy-seg button').forEach(b => b.classList.toggle('active', b.dataset.s === h.routing_strategy));
+    }
+
+    const playSel = document.getElementById('play-model');
+    const prevPlay = playSel.value;
+    playSel.innerHTML = '<option value="auto">Auto (fallback chain)</option>' +
+      (m.data || []).filter(x => x.id !== 'auto').map(x => `<option value="${x.id}">${x.id}</option>`).join('');
+    if ([...playSel.options].some(o => o.value === prevPlay)) playSel.value = prevPlay;
+
+    const keySel = document.getElementById('key-provider');
+    const prevKey = keySel.value;
+    keySel.innerHTML = h.providers.filter(p => p.requires_key).map(p => `<option value="${p.id}">${p.name} (${p.id})</option>`).join('');
+    if (prevKey) keySel.value = prevKey;
+
+    document.getElementById('an-req').textContent = h.total_requests || 0;
+    document.getElementById('an-rate').textContent = (h.success_rate || 0) + '%';
+    document.getElementById('an-in').textContent = fmtTok(h.input_tokens || 0);
+    document.getElementById('an-out').textContent = fmtTok(h.output_tokens || 0);
+    document.getElementById('an-lat').textContent = (h.avg_latency_ms || 0) + ' ms';
+    document.getElementById('an-p95').textContent = h.p95_latency_ms ? h.p95_latency_ms + ' ms' : '—';
+    document.getElementById('an-fail').textContent = h.total_failovers || 0;
+    document.getElementById('an-save').textContent = '$' + (h.est_savings_usd || 0).toFixed(2);
+    renderCharts(h.history || []);
+
+    renderModelsList();
+    renderKeys();
+  } catch (e) { console.error(e); }
 }
 
-function renderModels() {
-  if (!cachedData) return;
+function renderModelsList() {
+  if (!lastHealth) return;
   const q = (document.getElementById('model-search').value || '').toLowerCase();
-  const list = cachedData.providers.filter(p => p.name.toLowerCase().includes(q) || p.default_model.toLowerCase().includes(q));
-  document.getElementById('models-grid').innerHTML = list.map(p => {
-    const mid = p.id + '/' + p.default_model;
+  const rows = (lastHealth._models || []).filter(m => m.id.toLowerCase().includes(q));
+  document.getElementById('models-list').innerHTML = rows.map(m => `
+    <div class="key-row">
+      <div style="display:flex;align-items:center;gap:10px;min-width:0">
+        <span class="dot-ok"></span>
+        <span style="font-family:monospace;font-size:0.86rem;font-weight:600;overflow:hidden;text-overflow:ellipsis">${m.id}</span>
+        <span class="badge-count">${m.owned_by}</span>
+      </div>
+      <div style="display:flex;gap:8px">
+        <button class="btn-sec" onclick="copyText('${m.id}', this)">Copy</button>
+        <button class="btn-sec" onclick="testModel('${m.id}')">Test</button>
+      </div>
+    </div>
+  `).join('') || '<div style="padding:14px;color:var(--muted);font-size:0.85rem">No matching models.</div>';
+}
+
+function testModel(id) {
+  document.getElementById('play-model').value = id;
+  switchView('playground');
+  document.getElementById('play-input').focus();
+}
+
+function setKeyFilter(mode, btn) {
+  keyFilterMode = mode;
+  document.querySelectorAll('#key-state-seg button').forEach(b => b.classList.remove('active'));
+  btn.classList.add('active');
+  renderKeys();
+}
+
+function renderKeys() {
+  if (!lastHealth) return;
+  const q = (document.getElementById('key-filter').value || '').toLowerCase();
+  const total = lastHealth.providers.length;
+  const confCount = lastHealth.providers.filter(p => p.state !== 'unconfigured').length;
+  document.getElementById('keys-summary').textContent = `${confCount} of ${total} providers configured`;
+
+  const list = lastHealth.providers.filter(p => {
+    if (q && !p.name.toLowerCase().includes(q) && !p.id.toLowerCase().includes(q)) return false;
+    if (keyFilterMode === 'healthy') return p.state === 'healthy';
+    if (keyFilterMode === 'issues') return p.state === 'cooldown' || !!p.last_error;
+    if (keyFilterMode === 'disabled') return p.disabled || p.state === 'unconfigured';
+    return true;
+  });
+
+  document.getElementById('keys-list').innerHTML = list.map(p => {
+    const dot = p.state === 'healthy' ? 'dot-ok' : p.state === 'cooldown' ? 'dot-warn' : 'dot-muted';
+    const statusText = p.state === 'healthy' ? '1 healthy' : p.state === 'disabled' ? 'disabled' : p.state === 'cooldown' ? 'cooldown' : 'no key';
     return `
-      <div class="prov-card">
-        <div class="prov-head"><strong>${p.default_model}</strong><span class="pill pill-${p.state}">${p.name}</span></div>
-        <div class="row" style="margin-top:auto">
-          <button class="sec" onclick="copyText('${mid}', this)">Copy</button>
-          <button class="btn" onclick="useInPlay('${mid}')">Chat</button>
+      <div class="key-row">
+        <div style="display:flex;align-items:center;gap:12px;min-width:0">
+          <label class="switch">
+            <input type="checkbox" ${!p.disabled ? 'checked' : ''} onchange="toggleProvider('${p.id}', this.checked)">
+            <span class="slider"></span>
+          </label>
+          <span style="font-weight:600;font-size:0.9rem">${p.name}</span>
+          <span class="badge-count">${p.key_count || 0}</span>
+          <span style="display:inline-flex;align-items:center;gap:5px;font-size:0.8rem;color:var(--muted)">
+            <span class="${dot}"></span>${statusText}
+          </span>
         </div>
-      </div>`;
-  }).join('');
+        <div style="display:flex;align-items:center;gap:8px">
+          <span class="mono-muted">${p.remaining_tokens ? fmtTok(p.remaining_tokens) + ' left' : ''}</span>
+          ${p.requires_key ? `<button class="btn-sec" onclick="openAddKeyModal('${p.id}')">+ Key</button>` : ''}
+          ${(p.requires_key && p.key_count > 0) ? `<button class="btn-del" onclick="removeKey('${p.id}')">Remove</button>` : ''}
+        </div>
+      </div>
+    `;
+  }).join('') || '<div style="padding:18px;color:var(--muted);font-size:0.86rem">No providers match this filter.</div>';
 }
 
-function useInPlay(mid) {
-  switchView('playground', document.querySelector('[data-view="playground"]'));
-  const sel = document.getElementById('play-model');
-  if ([...sel.options].some(o => o.value === mid)) sel.value = mid;
+async function toggleProvider(pid, enabled) {
+  await fetch('/api/providers/toggle', { method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({provider:pid, enabled}) });
+  refresh();
 }
 
-function useChip(txt) {
-  document.getElementById('play-input').value = txt;
-  sendChat();
+function openAddKeyModal(pid) {
+  if (pid) document.getElementById('key-provider').value = pid;
+  document.getElementById('key-msg').textContent = '';
+  document.getElementById('key-modal').classList.add('open');
 }
 
-function clearChat() {
-  document.getElementById('chat-box').innerHTML = '<div class="msg ai"><div class="msg-meta">FreeLLMRouter</div>Chat cleared. Ask anything below!</div>';
-}
+function closeModal(id) { document.getElementById(id).classList.remove('open'); }
 
 async function saveKey() {
   const provider = document.getElementById('key-provider').value;
   const api_key = document.getElementById('key-value').value.trim();
   if (!api_key) return;
-  const res = await fetch('/api/keys', { method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({ provider, api_key }) });
-  const d = await res.json();
-  document.getElementById('key-value').value = '';
-  document.getElementById('key-msg').textContent = d.message || 'Saved!';
+  const res = await fetch('/api/keys', { method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({provider, api_key}) });
+  const data = await res.json();
+  document.getElementById('key-msg').textContent = data.message || data.error?.message || 'Saved';
+  if (res.ok) {
+    document.getElementById('key-value').value = '';
+    setTimeout(() => closeModal('key-modal'), 500);
+    refresh();
+  }
+}
+
+async function removeKey(pid) {
+  await fetch('/api/keys/' + pid, { method:'DELETE' });
   refresh();
 }
 
-async function delKey(provider) {
-  await fetch('/api/keys/' + encodeURIComponent(provider), { method:'DELETE' });
-  refresh();
+function renderAgents() {
+  const q = (document.getElementById('agent-search').value || '').toLowerCase();
+  const list = AGENTS.filter(a => a.name.toLowerCase().includes(q) || a.desc.toLowerCase().includes(q));
+  document.getElementById('agents-grid').innerHTML = list.map(a => `
+    <div class="agent-card">
+      <div class="agent-top">
+        <div class="agent-icon">${a.icon}</div>
+        <span class="agent-tag">${a.tag}</span>
+      </div>
+      <strong style="font-size:0.98rem">${a.name}</strong>
+      <p class="agent-desc">${a.desc}</p>
+      <button class="btn-primary" style="width:100%;justify-content:center" onclick="openAgentModal('${a.id}')">⚡ Connect to FreeLLMRouter</button>
+    </div>
+  `).join('');
+}
+
+function openAgentModal(id) {
+  currentAgent = AGENTS.find(a => a.id === id);
+  document.getElementById('agent-modal-title').textContent = 'Connect ' + currentAgent.name;
+  updateAgentCode();
+  document.getElementById('agent-modal').classList.add('open');
+}
+
+function setAgentOS(os, btn) {
+  currentOS = os;
+  document.querySelectorAll('#os-seg button').forEach(b => b.classList.remove('active'));
+  btn.classList.add('active');
+  updateAgentCode();
+}
+
+function updateAgentCode() {
+  if (!currentAgent) return;
+  const base = location.origin + '/v1';
+  document.getElementById('agent-modal-code').textContent = currentAgent[currentOS](base);
+}
+
+function renderCharts(hist) {
+  const reqEl = document.getElementById('chart-req');
+  const tokEl = document.getElementById('chart-tok');
+  if (!hist.length) {
+    reqEl.className = 'chart-empty'; reqEl.textContent = 'No data yet';
+    tokEl.className = 'chart-empty'; tokEl.textContent = 'No data yet';
+    return;
+  }
+  reqEl.className = ''; tokEl.className = '';
+  const maxLat = Math.max(...hist.map(x => x.latency_ms || 1), 1);
+  const maxTok = Math.max(...hist.map(x => x.tokens || 1), 1);
+  reqEl.innerHTML = `<div style="display:flex;align-items:flex-end;gap:4px;height:110px;padding-top:14px">${
+    hist.map(x => `<div title="${x.provider}: ${x.latency_ms}ms" style="flex:1;background:var(--blue);border-radius:4px 4px 0 0;height:${Math.max(8, Math.round((x.latency_ms/maxLat)*100))}%"></div>`).join('')
+  }</div>`;
+  tokEl.innerHTML = `<div style="display:flex;align-items:flex-end;gap:4px;height:110px;padding-top:14px">${
+    hist.map(x => `<div title="${x.provider}: ${x.tokens} tokens" style="flex:1;background:var(--ok);border-radius:4px 4px 0 0;height:${Math.max(8, Math.round((x.tokens/maxTok)*100))}%"></div>`).join('')
+  }</div>`;
+}
+
+function newChat() {
+  chatHistory = [];
+  document.getElementById('chat-box').innerHTML = `<div class="msg-ai"><div>New session started. Type a message below.</div><div class="msg-ai-meta">✦ FreeLLMRouter &middot; ready</div></div>`;
 }
 
 async function sendChat() {
   const inp = document.getElementById('play-input');
-  const prompt = inp.value.trim();
-  if (!prompt) return;
+  const text = inp.value.trim();
+  if (!text) return;
   inp.value = '';
   const box = document.getElementById('chat-box');
-  box.innerHTML += `<div class="msg user">${prompt.replace(/</g,'&lt;')}</div>`;
-  const model = document.getElementById('play-model').value;
+  box.innerHTML += `<div class="msg-user">${text.replace(/</g,'&lt;')}</div>`;
+  box.scrollTop = box.scrollHeight;
+
+  const messages = [];
+  const sys = document.getElementById('play-system').value.trim();
+  if (sys) messages.push({ role:'system', content:sys });
+  chatHistory.push({ role:'user', content:text });
+  messages.push(...chatHistory);
+
   const res = await fetch('/v1/chat/completions', {
     method:'POST',
     headers:{'Content-Type':'application/json'},
-    body:JSON.stringify({ model, messages:[{role:'user', content:prompt}] })
+    body:JSON.stringify({
+      model: document.getElementById('play-model').value,
+      messages,
+      temperature: parseFloat(document.getElementById('play-temp').value || '0.7'),
+      max_tokens: parseInt(document.getElementById('play-max').value || '1024', 10)
+    })
   });
   const data = await res.json();
   const reply = data.choices?.[0]?.message?.content || data.error?.message || JSON.stringify(data);
-  const meta = data.x_router ? `${data.x_router.provider} • ${data.x_router.model} • ${data.x_router.latency_ms}ms` : 'Notice';
-  box.innerHTML += `<div class="msg ai"><div class="msg-meta">${meta}</div>${String(reply).replace(/</g,'&lt;')}</div>`;
+  if (data.choices?.[0]?.message?.content) chatHistory.push({ role:'assistant', content:reply });
+  const meta = data.x_router
+    ? `✦ ${data.x_router.model} &middot; ${data.x_router.latency_ms} ms` + (data.x_router.failover_used ? ' &middot; failover' : '')
+    : '⚠ Error';
+  box.innerHTML += `<div class="msg-ai"><div>${String(reply).replace(/</g,'&lt;')}</div><div class="msg-ai-meta">${meta}</div></div>`;
   box.scrollTop = box.scrollHeight;
   refresh();
 }
 
+function openPalette() {
+  document.getElementById('pal-modal').classList.add('open');
+  document.getElementById('pal-input').value = '';
+  filterPalette();
+  setTimeout(() => document.getElementById('pal-input').focus(), 40);
+}
+
+function filterPalette() {
+  const q = (document.getElementById('pal-input').value || '').toLowerCase();
+  const items = [
+    { label:'Models — Routing & Token Budget', fn:()=>{ switchView('models'); } },
+    { label:'Playground — Chat & Settings', fn:()=>{ switchView('playground'); } },
+    { label:'Keys — Manage Provider API Keys', fn:()=>{ switchView('keys'); } },
+    { label:'Agents — Connect Claude Code, Cline, Aider', fn:()=>{ switchView('agents'); } },
+    { label:'Analytics — Latency & Savings', fn:()=>{ switchView('analytics'); } },
+    { label:'Add New API Key', fn:()=>{ switchView('keys'); openAddKeyModal(); } }
+  ].filter(i => i.label.toLowerCase().includes(q));
+  document.getElementById('pal-list').innerHTML = '';
+  items.forEach(i => {
+    const b = document.createElement('button');
+    b.className = 'btn-sec';
+    b.style.width = '100%'; b.style.justifyContent = 'flex-start';
+    b.textContent = i.label;
+    b.onclick = () => { closeModal('pal-modal'); i.fn(); };
+    document.getElementById('pal-list').appendChild(b);
+  });
+}
+
+document.addEventListener('keydown', e => {
+  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); openPalette(); }
+  if (e.key === 'Escape') ['key-modal','agent-modal','pal-modal'].forEach(closeModal);
+});
+
+renderAgents();
 refresh();
 </script>
 </body>
@@ -583,6 +901,17 @@ def make_handler(router: SmartRouter):
                     return
                 router.vault.set_key(pid, key)
                 self._send_json(200, {"ok": True, "message": f"Encrypted key saved for {pid}!"})
+            elif self.path == "/api/strategy":
+                strat = router.set_strategy(str(req_json.get("strategy", "fastest")))
+                self._send_json(200, {"ok": True, "routing_strategy": strat})
+            elif self.path == "/api/providers/toggle":
+                pid = str(req_json.get("provider", "")).lower()
+                enabled = bool(req_json.get("enabled", True))
+                if pid not in PROVIDERS:
+                    self._send_json(400, {"error": {"message": "Unknown provider"}})
+                    return
+                state = router.toggle_provider(pid, enabled)
+                self._send_json(200, {"ok": True, "provider": pid, "enabled": state})
             elif self.path == "/v1/chat/completions":
                 status, resp_json = router.route_chat(req_json)
                 if req_json.get("stream") and 200 <= status < 300:
