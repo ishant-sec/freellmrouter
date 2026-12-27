@@ -220,7 +220,8 @@ class SmartRouter:
                     "Authorization": f"Bearer {api_key}",
                     "User-Agent": "FreeLLMRouter/1.1",
                 }
-                forward_body = dict(request_body)
+                agent_name = str(request_body.get("_agent") or "API / Playground")
+                forward_body = {k: v for k, v in request_body.items() if k != "_agent"}
                 forward_body["model"] = model_name
                 forward_body["stream"] = False
 
@@ -245,6 +246,7 @@ class SmartRouter:
                                 "ts": round(time.time(), 2),
                                 "provider": provider.id,
                                 "model": model_name,
+                                "agent": agent_name,
                                 "latency_ms": round(elapsed_ms, 1),
                                 "tokens": tot_tok,
                                 "input_tokens": in_tok,
@@ -268,6 +270,18 @@ class SmartRouter:
                         err_msg = data.get("error", {}).get("message", "")
                     st.failures += 1
                     st.last_error = f"HTTP {status}" + (f": {err_msg}" if err_msg else "")
+                    self.request_log.append({
+                        "ts": round(time.time(), 2),
+                        "provider": provider.id,
+                        "model": model_name,
+                        "agent": agent_name,
+                        "latency_ms": round((time.perf_counter() - t0) * 1000.0, 1),
+                        "tokens": 0,
+                        "ok": False,
+                        "error": st.last_error,
+                    })
+                    if len(self.request_log) > 100:
+                        self.request_log = self.request_log[-100:]
                     errors.append(f"{provider.id}[k{key_idx}]/{model_name}: HTTP {status}" + (f" ({err_msg})" if err_msg else ""))
                     # If 404 (bad model), try next model; if 429/401, try next key if available, else cooldown provider
                     if status == 404:
@@ -279,6 +293,18 @@ class SmartRouter:
                 except Exception as exc:
                     st.failures += 1
                     st.last_error = str(exc)
+                    self.request_log.append({
+                        "ts": round(time.time(), 2),
+                        "provider": provider.id,
+                        "model": model_name,
+                        "agent": agent_name,
+                        "latency_ms": round((time.perf_counter() - t0) * 1000.0, 1),
+                        "tokens": 0,
+                        "ok": False,
+                        "error": st.last_error,
+                    })
+                    if len(self.request_log) > 100:
+                        self.request_log = self.request_log[-100:]
                     errors.append(f"{provider.id}[k{key_idx}]/{model_name}: {exc}")
                     if key_idx == len(keys) - 1:
                         skip_providers.add(provider.id)

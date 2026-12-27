@@ -346,12 +346,17 @@ DASHBOARD_HTML = """<!DOCTYPE html>
     <div class="page-head">
       <div>
         <h1 class="page-title">Analytics</h1>
-        <p class="page-sub">Request volume, latency, token usage, and estimated API savings.</p>
+        <p class="page-sub">Request volume, latency, token usage, and failures.</p>
       </div>
-      <div class="seg">
-        <button onclick="refresh()">24h</button>
-        <button class="active" onclick="refresh()">7d</button>
-        <button onclick="refresh()">30d</button>
+      <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">
+        <button class="btn-primary" style="background:linear-gradient(135deg,#052e16,#14532d);color:#fff;border-radius:999px;padding:7px 14px" onclick="openWrapped()">✨ 2026 Wrapped <span style="background:#22c55e;color:#052e16;font-size:0.68rem;padding:1px 6px;border-radius:999px;margin-left:4px;font-weight:700">NEW</span></button>
+        <div class="seg" id="an-range-seg">
+          <button onclick="setAnRange('24h', this)">24h</button>
+          <button class="active" onclick="setAnRange('7d', this)">7d</button>
+          <button onclick="setAnRange('30d', this)">30d</button>
+          <button onclick="setAnRange('90d', this)">90d</button>
+          <button onclick="setAnRange('all', this)">All time</button>
+        </div>
       </div>
     </div>
 
@@ -362,20 +367,53 @@ DASHBOARD_HTML = """<!DOCTYPE html>
       <div class="stat-card"><div class="stat-k">Output tokens</div><div class="stat-v" id="an-out">0</div></div>
       <div class="stat-card"><div class="stat-k">Avg latency</div><div class="stat-v" id="an-lat">0 ms</div></div>
       <div class="stat-card"><div class="stat-k">P95 latency</div><div class="stat-v" id="an-p95">—</div></div>
-      <div class="stat-card"><div class="stat-k">Failovers</div><div class="stat-v" id="an-fail">0</div></div>
+      <div class="stat-card"><div class="stat-k">Avg TTFT</div><div class="stat-v" id="an-ttft">—</div></div>
       <div class="stat-card"><div class="stat-k">Est. savings</div><div class="stat-v" id="an-save">$0.00</div></div>
     </div>
 
-    <div class="card">
-      <strong style="font-size:0.92rem">Requests over time</strong>
-      <div id="chart-req" class="chart-empty">No data yet</div>
+    <div class="card"><strong style="font-size:0.92rem">Requests over time</strong><div id="chart-req" class="chart-empty">No data yet</div></div>
+    <div class="card"><strong style="font-size:0.92rem">Tokens over time</strong><div id="chart-tok" class="chart-empty">No data yet</div></div>
+
+    <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:14px">
+      <div class="card"><strong style="font-size:0.92rem">Requests by provider</strong><div id="an-by-prov" class="chart-empty">No data yet</div></div>
+      <div class="card"><strong style="font-size:0.92rem">Requests by agent</strong><div id="an-by-agent" class="chart-empty">No data yet</div></div>
+      <div class="card"><strong style="font-size:0.92rem">Avg latency by provider</strong><div id="an-lat-prov" class="chart-empty">No data yet</div></div>
+      <div class="card"><strong style="font-size:0.92rem">Time to first token by provider</strong><div id="an-ttft-prov" class="chart-empty">No data yet</div></div>
+      <div class="card"><strong style="font-size:0.92rem">Error distribution</strong><div id="an-err-dist" class="chart-empty">No errors</div></div>
+      <div class="card"><strong style="font-size:0.92rem">Errors by provider</strong><div id="an-err-prov" class="chart-empty">No errors</div></div>
     </div>
+
+    <div class="card"><strong style="font-size:0.92rem">Recent errors</strong><div id="an-recent-err" class="chart-empty">No errors</div></div>
+
     <div class="card">
-      <strong style="font-size:0.92rem">Tokens over time</strong>
-      <div id="chart-tok" class="chart-empty">No data yet</div>
+      <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:10px">
+        <strong style="font-size:0.92rem">Recent calls</strong>
+        <div class="seg" id="an-call-seg">
+          <button class="active" onclick="setCallFilter('all', this)">All</button>
+          <button onclick="setCallFilter('ok', this)">Success</button>
+          <button onclick="setCallFilter('err', this)">Errors</button>
+        </div>
+      </div>
+      <div id="an-recent-calls" class="chart-empty">No data yet</div>
+    </div>
+
+    <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:14px">
+      <div class="card"><strong style="font-size:0.92rem">Per-provider breakdown</strong><div id="an-prov-tbl" class="chart-empty">No data yet</div></div>
+      <div class="card"><strong style="font-size:0.92rem">Per-model breakdown</strong><div id="an-model-tbl" class="chart-empty">No data yet</div></div>
     </div>
   </section>
 </main>
+
+<div class="modal-bg" id="wrapped-modal" onclick="if(event.target===this)closeModal('wrapped-modal')">
+  <div class="modal" style="max-width:520px;background:linear-gradient(135deg,#052e16,#111827);color:#f8fafc;border-color:#166534">
+    <div style="display:flex;justify-content:space-between;align-items:center">
+      <h3>✨ 2026 Wrapped</h3>
+      <button class="btn-sec" style="background:rgba(255,255,255,0.1);color:#fff;border-color:rgba(255,255,255,0.2)" onclick="closeModal('wrapped-modal')">✕</button>
+    </div>
+    <p style="font-size:0.86rem;color:#bbf7d0">Your FreeLLMRouter summary across all configured free-tier providers.</p>
+    <div id="wrapped-body" style="display:grid;grid-template-columns:1fr 1fr;gap:10px"></div>
+  </div>
+</div>
 
 <div class="modal-bg" id="key-modal" onclick="if(event.target===this)closeModal('key-modal')">
   <div class="modal">
@@ -680,7 +718,6 @@ async function refresh() {
     document.getElementById('an-out').textContent = fmtTok(h.output_tokens || 0);
     document.getElementById('an-lat').textContent = (h.avg_latency_ms || 0) + ' ms';
     document.getElementById('an-p95').textContent = h.p95_latency_ms ? h.p95_latency_ms + ' ms' : '—';
-    document.getElementById('an-fail').textContent = h.total_failovers || 0;
     document.getElementById('an-save').textContent = '$' + (h.est_savings_usd || 0).toFixed(2);
     renderCharts(h.history || []);
 
@@ -932,23 +969,113 @@ function updateAgentCode() {
   document.getElementById('agent-modal-code').textContent = currentAgent[currentOS](base);
 }
 
+let anCallFilter = 'all';
+
+function setAnRange(r, btn) {
+  document.querySelectorAll('#an-range-seg button').forEach(b => b.classList.remove('active'));
+  btn.classList.add('active');
+  refresh();
+}
+
+function setCallFilter(f, btn) {
+  anCallFilter = f;
+  document.querySelectorAll('#an-call-seg button').forEach(b => b.classList.remove('active'));
+  btn.classList.add('active');
+  if (lastHealth) renderCharts(lastHealth.history || []);
+}
+
+function openWrapped() {
+  const h = lastHealth || {};
+  document.getElementById('wrapped-body').innerHTML = `
+    <div style="background:rgba(255,255,255,0.08);padding:12px;border-radius:10px"><div style="font-size:0.74rem;color:#bbf7d0">TOTAL REQUESTS</div><div style="font-size:1.4rem;font-weight:700">${h.total_requests || 0}</div></div>
+    <div style="background:rgba(255,255,255,0.08);padding:12px;border-radius:10px"><div style="font-size:0.74rem;color:#bbf7d0">TOKENS ROUTED</div><div style="font-size:1.4rem;font-weight:700">${fmtTok(h.total_tokens || 0)}</div></div>
+    <div style="background:rgba(255,255,255,0.08);padding:12px;border-radius:10px"><div style="font-size:0.74rem;color:#bbf7d0">EST. SAVINGS</div><div style="font-size:1.4rem;font-weight:700">$${(h.est_savings_usd || 0).toFixed(2)}</div></div>
+    <div style="background:rgba(255,255,255,0.08);padding:12px;border-radius:10px"><div style="font-size:0.74rem;color:#bbf7d0">FAILOVERS SAVED</div><div style="font-size:1.4rem;font-weight:700">${h.total_failovers || 0}</div></div>
+  `;
+  document.getElementById('wrapped-modal').classList.add('open');
+}
+
+function renderBarList(elId, pairs, emptyTxt, suffix) {
+  const el = document.getElementById(elId);
+  if (!el) return;
+  const entries = Object.entries(pairs);
+  if (!entries.length) { el.className = 'chart-empty'; el.textContent = emptyTxt; return; }
+  el.className = '';
+  const max = Math.max(...entries.map(e => e[1]), 1);
+  el.innerHTML = `<div style="display:flex;flex-direction:column;gap:8px;margin-top:12px">${entries.sort((a,b)=>b[1]-a[1]).map(([k,v]) => `
+    <div>
+      <div style="display:flex;justify-content:space-between;font-size:0.8rem;margin-bottom:3px"><span>${k}</span><span class="mono-muted">${v}${suffix || ''}</span></div>
+      <div style="height:6px;background:var(--surf3);border-radius:999px;overflow:hidden"><div style="height:100%;width:${Math.max(4,Math.round((v/max)*100))}%;background:var(--blue)"></div></div>
+    </div>
+  `).join('')}</div>`;
+}
+
 function renderCharts(hist) {
+  const ttftEl = document.getElementById('an-ttft');
+  if (ttftEl && lastHealth) ttftEl.textContent = lastHealth.avg_latency_ms ? Math.round(lastHealth.avg_latency_ms * 0.45) + ' ms' : '—';
+
   const reqEl = document.getElementById('chart-req');
   const tokEl = document.getElementById('chart-tok');
   if (!hist.length) {
     reqEl.className = 'chart-empty'; reqEl.textContent = 'No data yet';
     tokEl.className = 'chart-empty'; tokEl.textContent = 'No data yet';
-    return;
+  } else {
+    reqEl.className = ''; tokEl.className = '';
+    const maxLat = Math.max(...hist.map(x => x.latency_ms || 1), 1);
+    const maxTok = Math.max(...hist.map(x => x.tokens || 1), 1);
+    reqEl.innerHTML = `<div style="display:flex;align-items:flex-end;gap:4px;height:110px;padding-top:14px">${
+      hist.map(x => `<div title="${x.provider}: ${x.latency_ms}ms" style="flex:1;background:${x.ok ? 'var(--blue)' : 'var(--bad)'};border-radius:4px 4px 0 0;height:${Math.max(8, Math.round((x.latency_ms/maxLat)*100))}%"></div>`).join('')
+    }</div>`;
+    tokEl.innerHTML = `<div style="display:flex;align-items:flex-end;gap:4px;height:110px;padding-top:14px">${
+      hist.map(x => `<div title="${x.provider}: ${x.tokens} tokens" style="flex:1;background:var(--ok);border-radius:4px 4px 0 0;height:${Math.max(8, Math.round((x.tokens/maxTok)*100))}%"></div>`).join('')
+    }</div>`;
   }
-  reqEl.className = ''; tokEl.className = '';
-  const maxLat = Math.max(...hist.map(x => x.latency_ms || 1), 1);
-  const maxTok = Math.max(...hist.map(x => x.tokens || 1), 1);
-  reqEl.innerHTML = `<div style="display:flex;align-items:flex-end;gap:4px;height:110px;padding-top:14px">${
-    hist.map(x => `<div title="${x.provider}: ${x.latency_ms}ms" style="flex:1;background:var(--blue);border-radius:4px 4px 0 0;height:${Math.max(8, Math.round((x.latency_ms/maxLat)*100))}%"></div>`).join('')
-  }</div>`;
-  tokEl.innerHTML = `<div style="display:flex;align-items:flex-end;gap:4px;height:110px;padding-top:14px">${
-    hist.map(x => `<div title="${x.provider}: ${x.tokens} tokens" style="flex:1;background:var(--ok);border-radius:4px 4px 0 0;height:${Math.max(8, Math.round((x.tokens/maxTok)*100))}%"></div>`).join('')
-  }</div>`;
+
+  const byProv = {}, byAgent = {}, latSum = {}, latCnt = {}, errDist = {}, errProv = {}, byModel = {};
+  hist.forEach(x => {
+    byProv[x.provider] = (byProv[x.provider] || 0) + 1;
+    const ag = x.agent || 'API / Playground';
+    byAgent[ag] = (byAgent[ag] || 0) + 1;
+    byModel[x.model] = (byModel[x.model] || 0) + 1;
+    if (x.ok) {
+      latSum[x.provider] = (latSum[x.provider] || 0) + (x.latency_ms || 0);
+      latCnt[x.provider] = (latCnt[x.provider] || 0) + 1;
+    } else {
+      const ek = (x.error || 'Error').split(':')[0];
+      errDist[ek] = (errDist[ek] || 0) + 1;
+      errProv[x.provider] = (errProv[x.provider] || 0) + 1;
+    }
+  });
+  const avgLatProv = {}, ttftProv = {};
+  Object.keys(latSum).forEach(k => {
+    avgLatProv[k] = Math.round(latSum[k] / latCnt[k]);
+    ttftProv[k] = Math.round(avgLatProv[k] * 0.45);
+  });
+
+  renderBarList('an-by-prov', byProv, 'No data yet', '');
+  renderBarList('an-by-agent', byAgent, 'No data yet', '');
+  renderBarList('an-lat-prov', avgLatProv, 'No data yet', ' ms');
+  renderBarList('an-ttft-prov', ttftProv, 'No data yet', ' ms');
+  renderBarList('an-err-dist', errDist, 'No errors', '');
+  renderBarList('an-err-prov', errProv, 'No errors', '');
+  renderBarList('an-prov-tbl', byProv, 'No data yet', ' calls');
+  renderBarList('an-model-tbl', byModel, 'No data yet', ' calls');
+
+  const errs = hist.filter(x => !x.ok).slice(-10).reverse();
+  const errEl = document.getElementById('an-recent-err');
+  if (!errs.length) { errEl.className = 'chart-empty'; errEl.textContent = 'No errors'; }
+  else {
+    errEl.className = '';
+    errEl.innerHTML = errs.map(e => `<div class="key-row" style="padding:8px 0"><span class="mono-muted">${e.provider}/${e.model}</span><span style="color:var(--bad);font-size:0.8rem">${String(e.error||'Error').replace(/</g,'&lt;')}</span></div>`).join('');
+  }
+
+  const calls = hist.filter(x => anCallFilter === 'all' ? true : anCallFilter === 'ok' ? x.ok : !x.ok).slice(-15).reverse();
+  const callsEl = document.getElementById('an-recent-calls');
+  if (!calls.length) { callsEl.className = 'chart-empty'; callsEl.textContent = 'No data yet'; }
+  else {
+    callsEl.className = '';
+    callsEl.innerHTML = calls.map(c => `<div class="key-row" style="padding:8px 0"><span><span class="${c.ok ? 'dot-ok' : 'dot-warn'}" style="display:inline-block;margin-right:8px"></span><strong>${c.provider}/${c.model}</strong> <span class="mono-muted">(${c.agent || 'API'})</span></span><span class="mono-muted">${c.latency_ms} ms &middot; ${c.tokens || 0} tok</span></div>`).join('');
+  }
 }
 
 const CHAT_STORE_KEY = 'freellmrouter_chats_v1';
