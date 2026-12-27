@@ -66,8 +66,40 @@ def build_parser() -> argparse.ArgumentParser:
 
     sub.add_parser("list-keys", help="Show configured providers (vault & env vars)")
     sub.add_parser("providers", help="List all supported free-tier LLM providers")
+    sub.add_parser("agents", help="List all 23 coding agents and how to connect them")
+
+    p_conn = sub.add_parser("connect", help="Show exact setup commands to connect a coding agent")
+    p_conn.add_argument("agent", help="Agent ID (run `freellmrouter agents` to list all 23)")
+    p_conn.add_argument("--port", type=int, default=8080, help="Gateway port (default: 8080)")
 
     return parser
+
+
+AGENT_GUIDES = {
+    "claude": ("Claude Code", "Terminal", lambda u, b: (f'export ANTHROPIC_BASE_URL="{b}"\nexport ANTHROPIC_AUTH_TOKEN="freellmrouter"\nclaude', f'$env:ANTHROPIC_BASE_URL="{b}"\n$env:ANTHROPIC_AUTH_TOKEN="freellmrouter"\nclaude')),
+    "cline": ("Cline", "Editor", lambda u, b: (f"VS Code -> Cline Settings -> API Provider: OpenAI Compatible\nBase URL: {u}\nAPI Key: freellmrouter\nModel: auto", f"VS Code -> Cline Settings -> API Provider: OpenAI Compatible\nBase URL: {u}\nAPI Key: freellmrouter\nModel: auto")),
+    "opencode": ("OpenCode", "CLI / Desktop", lambda u, b: (f'export OPENAI_BASE_URL="{u}"\nexport OPENAI_API_KEY="freellmrouter"\nopencode', f'$env:OPENAI_BASE_URL="{u}"\n$env:OPENAI_API_KEY="freellmrouter"\nopencode')),
+    "codex": ("Codex CLI", "Terminal", lambda u, b: (f'export OPENAI_BASE_URL="{u}"\nexport OPENAI_API_KEY="freellmrouter"\ncodex', f'$env:OPENAI_BASE_URL="{u}"\n$env:OPENAI_API_KEY="freellmrouter"\ncodex')),
+    "continue": ("Continue", "Editor", lambda u, b: (f'Add to ~/.continue/config.json:\n  "apiBase": "{u}", "apiKey": "freellmrouter", "model": "auto"', f'Add to %USERPROFILE%\\.continue\\config.json:\n  "apiBase": "{u}", "apiKey": "freellmrouter", "model": "auto"')),
+    "aider": ("Aider", "Terminal", lambda u, b: (f'export OPENAI_API_BASE="{u}"\nexport OPENAI_API_KEY="freellmrouter"\naider --model openai/auto', f'$env:OPENAI_API_BASE="{u}"\n$env:OPENAI_API_KEY="freellmrouter"\naider --model openai/auto')),
+    "goose": ("Goose", "CLI / Desktop", lambda u, b: (f'export OPENAI_HOST="{b}"\nexport OPENAI_API_KEY="freellmrouter"\ngoose session', f'$env:OPENAI_HOST="{b}"\n$env:OPENAI_API_KEY="freellmrouter"\ngoose session')),
+    "qwen": ("Qwen Code", "Terminal", lambda u, b: (f'export OPENAI_BASE_URL="{u}"\nexport OPENAI_API_KEY="freellmrouter"\nqwen', f'$env:OPENAI_BASE_URL="{u}"\n$env:OPENAI_API_KEY="freellmrouter"\nqwen')),
+    "roo": ("Roo Code", "Editor", lambda u, b: (f"Roo Code Settings -> OpenAI Compatible\nBase URL: {u}\nAPI Key: freellmrouter\nModel: auto", f"Roo Code Settings -> OpenAI Compatible\nBase URL: {u}\nAPI Key: freellmrouter\nModel: auto")),
+    "kilocode": ("Kilo Code", "Editor / CLI", lambda u, b: (f"Kilo Code Settings -> OpenAI Compatible\nBase URL: {u}\nAPI Key: freellmrouter\nModel: auto", f"Kilo Code Settings -> OpenAI Compatible\nBase URL: {u}\nAPI Key: freellmrouter\nModel: auto")),
+    "crush": ("Crush", "Terminal", lambda u, b: (f'export OPENAI_BASE_URL="{u}"\nexport OPENAI_API_KEY="freellmrouter"\ncrush', f'$env:OPENAI_BASE_URL="{u}"\n$env:OPENAI_API_KEY="freellmrouter"\ncrush')),
+    "deepseek-harness": ("DeepSeek Harness", "Terminal", lambda u, b: (f'export OPENAI_BASE_URL="{u}"\nexport OPENAI_API_KEY="freellmrouter"\ndeepseek-harness', f'$env:OPENAI_BASE_URL="{u}"\n$env:OPENAI_API_KEY="freellmrouter"\ndeepseek-harness')),
+    "mimo": ("MiMo Code", "Terminal", lambda u, b: (f'export OPENAI_BASE_URL="{u}"\nexport OPENAI_API_KEY="freellmrouter"\nmimo', f'$env:OPENAI_BASE_URL="{u}"\n$env:OPENAI_API_KEY="freellmrouter"\nmimo')),
+    "atomcode": ("AtomCode", "Terminal", lambda u, b: (f'export OPENAI_BASE_URL="{u}"\nexport OPENAI_API_KEY="freellmrouter"\natomcode', f'$env:OPENAI_BASE_URL="{u}"\n$env:OPENAI_API_KEY="freellmrouter"\natomcode')),
+    "openclaw": ("OpenClaw", "Agent", lambda u, b: (f'export OPENAI_BASE_URL="{u}"\nexport OPENAI_API_KEY="freellmrouter"\nopenclaw', f'$env:OPENAI_BASE_URL="{u}"\n$env:OPENAI_API_KEY="freellmrouter"\nopenclaw')),
+    "hermes": ("Hermes Agent", "Agent", lambda u, b: (f'export OPENAI_BASE_URL="{u}"\nexport OPENAI_API_KEY="freellmrouter"\nhermes', f'$env:OPENAI_BASE_URL="{u}"\n$env:OPENAI_API_KEY="freellmrouter"\nhermes')),
+    "pi": ("Pi", "Terminal", lambda u, b: (f'export OPENAI_BASE_URL="{u}"\nexport OPENAI_API_KEY="freellmrouter"\npi', f'$env:OPENAI_BASE_URL="{u}"\n$env:OPENAI_API_KEY="freellmrouter"\npi')),
+    "reasonix": ("Reasonix", "CLI / Desktop", lambda u, b: (f'export OPENAI_BASE_URL="{u}"\nexport OPENAI_API_KEY="freellmrouter"\nreasonix', f'$env:OPENAI_BASE_URL="{u}"\n$env:OPENAI_API_KEY="freellmrouter"\nreasonix')),
+    "zcode": ("ZCode", "Desktop / CLI", lambda u, b: (f'export OPENAI_BASE_URL="{u}"\nexport OPENAI_API_KEY="freellmrouter"\nzcode', f'$env:OPENAI_BASE_URL="{u}"\n$env:OPENAI_API_KEY="freellmrouter"\nzcode')),
+    "zero": ("Zero", "Terminal", lambda u, b: (f'export OPENAI_BASE_URL="{u}"\nexport OPENAI_API_KEY="freellmrouter"\nzero', f'$env:OPENAI_BASE_URL="{u}"\n$env:OPENAI_API_KEY="freellmrouter"\nzero')),
+    "dyad": ("Dyad", "Desktop", lambda u, b: (f"Dyad Settings -> Add Custom Provider\nBase URL: {u}\nAPI Key: freellmrouter\nModel: auto", f"Dyad Settings -> Add Custom Provider\nBase URL: {u}\nAPI Key: freellmrouter\nModel: auto")),
+    "cursor": ("Cursor", "Editor", lambda u, b: (f"Cursor Settings -> Models -> Override OpenAI Base URL\nBase URL: {u}\nAPI Key: freellmrouter\nModel: auto", f"Cursor Settings -> Models -> Override OpenAI Base URL\nBase URL: {u}\nAPI Key: freellmrouter\nModel: auto")),
+    "generic": ("Generic OpenAI client", "API", lambda u, b: (f'Base URL: {u}\nAPI Key : freellmrouter\nModel   : auto', f'Base URL: {u}\nAPI Key : freellmrouter\nModel   : auto')),
+}
 
 
 def main(argv: Optional[List[str]] = None) -> int:
@@ -90,6 +122,28 @@ def main(argv: Optional[List[str]] = None) -> int:
         print(f"[*] {info.get('message')} (local={info.get('local', '?')})")
         res = apply_update()
         print(f"[+] {res.get('message')}")
+    elif args.command == "agents":
+        print("Supported Coding Agents (23):")
+        for aid, (name, cat, _) in AGENT_GUIDES.items():
+            print(f"  {aid:<18} | {cat:<14} | {name}")
+        print("\nRun: python3 -m freellmrouter connect <agent>   (e.g. connect claude)")
+    elif args.command == "connect":
+        aid = args.agent.lower()
+        if aid not in AGENT_GUIDES:
+            print(f"[!] Unknown agent '{aid}'. Run `python3 -m freellmrouter agents` to see all 23.")
+            return 1
+        name, cat, fn = AGENT_GUIDES[aid]
+        base = f"http://127.0.0.1:{args.port}"
+        unix_cmd, win_cmd = fn(f"{base}/v1", base)
+        print(f"=== Connect {name} ({cat}) to FreeLLMRouter ===")
+        print("\n1. Start FreeLLMRouter in one terminal:")
+        print(f"   python3 -m freellmrouter serve --port {args.port}")
+        print("\n2. Connect on Linux / macOS:")
+        for line in unix_cmd.splitlines():
+            print(f"   {line}")
+        print("\n3. Connect on Windows PowerShell:")
+        for line in win_cmd.splitlines():
+            print(f"   {line}")
     elif args.command == "add-key":
         vault.set_key(args.provider, args.api_key)
         print(f"[+] Encrypted and saved API key for '{args.provider}' in {vault.path}")
