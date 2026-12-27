@@ -68,9 +68,11 @@ def build_parser() -> argparse.ArgumentParser:
     sub.add_parser("providers", help="List all supported free-tier LLM providers")
     sub.add_parser("agents", help="List all 23 coding agents and how to connect them")
 
-    p_conn = sub.add_parser("connect", help="Show exact setup commands to connect a coding agent")
+    p_conn = sub.add_parser("connect", help="Show exact setup commands or apply backup-safe config for a coding agent")
     p_conn.add_argument("agent", help="Agent ID (run `freellmrouter agents` to list all 23)")
     p_conn.add_argument("--port", type=int, default=8080, help="Gateway port (default: 8080)")
+    p_conn.add_argument("--url", default="", help="Override gateway base URL (e.g. http://127.0.0.1:8080)")
+    p_conn.add_argument("--apply", action="store_true", help="Write backup-safe config file directly on this machine")
 
     sub.add_parser("doctor", help="Live-test all configured API keys, latency, and remaining balance")
 
@@ -133,16 +135,31 @@ def main(argv: Optional[List[str]] = None) -> int:
             print(f"  {aid:<18} | {cat:<14} | {name}")
         print("\nRun: python3 -m freellmrouter connect <agent>   (e.g. connect claude)")
     elif args.command == "connect":
+        from .agent_setup import apply_agent_config
+
         aid = args.agent.lower()
         if aid not in AGENT_GUIDES:
-            print(f"[!] Unknown agent '{aid}'. Run `python3 -m freellmrouter agents` to see all 23.")
+            print(f"[!] Unknown agent '{aid}'. Run `python -m freellmrouter agents` to see all 23.")
             return 1
         name, cat, fn = AGENT_GUIDES[aid]
-        base = f"http://127.0.0.1:{args.port}"
+        base = (args.url.strip().rstrip("/") if args.url else f"http://127.0.0.1:{args.port}")
+        if base.endswith("/v1"):
+            base = base[:-3]
+        if args.apply:
+            gw_key = vault.get_gateway_key() or "freellmrouter"
+            res = apply_agent_config(aid, gateway_url=base, api_key=gw_key)
+            print(f"[+] {name} configuration saved!")
+            print(f"    Config file : {res['config_path']}")
+            if res.get("backup_path"):
+                print(f"    Backup saved: {res['backup_path']}")
+            print(f"    Gateway URL : {base}/v1")
+            return 0
         unix_cmd, win_cmd = fn(f"{base}/v1", base)
         print(f"=== Connect {name} ({cat}) to FreeLLMRouter ===")
+        print(f"\nQuick auto-setup (writes backup-safe config):")
+        print(f"   python -m freellmrouter connect {aid} --apply --url {base}")
         print("\n1. Start FreeLLMRouter in one terminal:")
-        print(f"   python3 -m freellmrouter serve --port {args.port}")
+        print(f"   python -m freellmrouter serve --port {args.port}")
         print("\n2. Connect on Linux / macOS:")
         for line in unix_cmd.splitlines():
             print(f"   {line}")

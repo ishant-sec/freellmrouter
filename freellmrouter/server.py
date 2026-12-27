@@ -956,6 +956,53 @@ async function removeKey(pid) {
 }
 
 const agentResults = {};
+let agentStatusMap = {};
+const agentOpenDetails = {};
+
+async function loadAgentStatus() {
+  try {
+    const res = await fetch('/api/agents/status');
+    const data = await res.json();
+    agentStatusMap = data.agents || {};
+    renderAgents();
+  } catch (e) {}
+}
+
+function toggleAgentDetails(id) {
+  agentOpenDetails[id] = !agentOpenDetails[id];
+  renderAgents();
+}
+
+async function applyAgentConfig(id) {
+  const st = agentStatusMap[id] || {};
+  agentStatusMap[id] = { ...st, saving: true };
+  agentOpenDetails[id] = true;
+  renderAgents();
+  try {
+    const res = await fetch('/api/agents/apply', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ id, url: location.origin })
+    });
+    const data = await res.json();
+    if (data.ok) {
+      agentStatusMap[id] = {
+        ...st,
+        exists: true,
+        saving: false,
+        config_path: data.config_path,
+        backup_path: data.backup_path || '',
+        cli_cmd: data.cli_cmd,
+        docs_url: data.docs_url
+      };
+    } else {
+      agentStatusMap[id] = { ...st, saving: false };
+    }
+  } catch (e) {
+    agentStatusMap[id] = { ...st, saving: false };
+  }
+  renderAgents();
+}
 
 function renderAgents() {
   const q = (document.getElementById('agent-search').value || '').toLowerCase();
@@ -968,9 +1015,33 @@ function renderAgents() {
   document.getElementById('agents-grid').innerHTML = list.map(a => {
     const ep = a.id === 'claude' ? '/v1/messages' : '/v1/chat/completions';
     const r = agentResults[a.id];
+    const st = agentStatusMap[a.id] || {};
+    const isSaved = !!st.exists;
+    const isOpen = !!agentOpenDetails[a.id];
     const badge = r
       ? `<span style="font-size:0.74rem;color:${r.ok ? 'var(--ok)' : 'var(--warn)'};font-weight:600">${r.msg}</span>`
       : `<span class="mono-muted" style="font-size:0.73rem">${ep}</span>`;
+    const mainBtn = st.saving
+      ? `<button class="btn-sec" style="flex:1;justify-content:center" disabled>Saving configuration...</button>`
+      : isSaved
+        ? `<button class="btn-sec" style="flex:1;justify-content:center;background:#ecfdf5;color:#15803d;border-color:#bbf7d0;font-weight:600" onclick="toggleAgentDetails('${a.id}')">✓ Configuration saved</button>`
+        : `<button class="btn-primary" style="flex:1;justify-content:center;background:#111827;color:#ffffff" onclick="applyAgentConfig('${a.id}')">🔌 Connect to FreeLLMRouter</button>`;
+    const cliCmd = st.cli_cmd || `python -m freellmrouter connect ${a.id} --apply --url ${location.origin}`;
+    const cfgPath = st.config_path || `~/.${a.id}/config.json`;
+    const docsUrl = st.docs_url || 'https://github.com/parjapatuishant-lgtm/freellmrouter';
+    const detailsHtml = isOpen ? `
+      <div style="margin-top:8px;padding:12px;border-radius:10px;background:#f8fafc;border:1px solid var(--border);display:flex;flex-direction:column;gap:8px;font-size:0.79rem">
+        <strong style="color:var(--text);font-size:0.83rem">Setup details</strong>
+        <span style="color:var(--muted);line-height:1.4">Connect coding tools to one free-model gateway with generated, backup-safe configuration.</span>
+        <div class="mono-muted" style="font-size:0.74rem;word-break:break-all;color:#334155">${cfgPath}</div>
+        <pre style="margin:0;padding:8px 10px;background:#ffffff;border:1px solid var(--border);border-radius:8px;font-size:0.74rem;white-space:pre-wrap;word-break:break-all;color:#0f172a">${cliCmd}</pre>
+        <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-top:2px">
+          <button class="btn-sec" style="padding:5px 12px;font-size:0.78rem;font-weight:600" onclick="applyAgentConfig('${a.id}')">Apply</button>
+          <button class="btn-sec" style="padding:5px 10px;font-size:0.78rem" onclick="openAgentModal('${a.id}')">Commands</button>
+          <a href="${docsUrl}" target="_blank" rel="noopener" style="color:var(--muted);text-decoration:underline;font-size:0.76rem;margin-left:auto">${a.name} · Documentation ↗</a>
+        </div>
+      </div>
+    ` : '';
     return `
       <div class="agent-card">
         <div class="agent-top">
@@ -983,9 +1054,11 @@ function renderAgents() {
         </div>
         <p class="agent-desc">${a.desc}</p>
         <div style="display:flex;gap:8px;margin-top:4px">
-          <button class="btn-primary" style="flex:1;justify-content:center;background:#111827;color:#ffffff" onclick="openAgentModal('${a.id}')">🔌 Connect to FreeLLMRouter</button>
+          ${mainBtn}
+          <button class="btn-sec" onclick="toggleAgentDetails('${a.id}')" title="Setup details">⋯</button>
           <button class="btn-sec" onclick="testAgent('${a.id}')" title="Test agent">▶</button>
         </div>
+        ${detailsHtml}
       </div>
     `;
   }).join('');
@@ -1352,6 +1425,7 @@ document.addEventListener('keydown', e => {
 
 loadChats();
 renderAgents();
+loadAgentStatus();
 refresh();
 </script>
 </body>
@@ -1483,6 +1557,12 @@ def make_handler(router: SmartRouter):
             elif self.path == "/api/gateway-key":
                 gk = router.vault.get_key("__gateway__")
                 self._send_json(200, {"enabled": bool(gk), "key": gk or ""})
+            elif self.path == "/api/agents/status":
+                from .agent_setup import AGENT_DOCS, get_agent_setup_info
+                host_hdr = self.headers.get("Host") or "127.0.0.1:8080"
+                gw_url = f"http://{host_hdr}"
+                items = {aid: get_agent_setup_info(aid, gw_url) for aid in AGENT_DOCS}
+                self._send_json(200, {"agents": items})
             elif self.path == "/v1/models":
                 if not self._check_gateway_auth():
                     return
@@ -1595,6 +1675,17 @@ def make_handler(router: SmartRouter):
                     if len(router.request_log) > 100:
                         router.request_log = router.request_log[-100:]
                     self._send_json(200, {"ok": True, "live": False, "summary": "✓ Gateway OK"})
+            elif self.path == "/api/agents/apply":
+                from .agent_setup import apply_agent_config
+                aid = str(req_json.get("id", "")).strip().lower()
+                if not aid:
+                    self._send_json(400, {"error": {"message": "Missing agent id"}})
+                    return
+                host_hdr = self.headers.get("Host") or "127.0.0.1:8080"
+                gw_url = str(req_json.get("url") or f"http://{host_hdr}").strip()
+                gw_key = router.vault.get_key("__gateway__") or "freellmrouter"
+                res = apply_agent_config(aid, gateway_url=gw_url, api_key=gw_key)
+                self._send_json(200, res)
             elif self.path == "/v1/chat/completions":
                 if not self._check_gateway_auth():
                     return
