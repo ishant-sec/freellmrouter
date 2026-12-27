@@ -1282,7 +1282,7 @@ async function sendChat() {
         const { value, done } = await reader.read();
         if (done) break;
         buf += dec.decode(value, { stream: true });
-        const lines = buf.split('\n');
+        const lines = buf.split('\\n');
         buf = lines.pop() || '';
         for (const line of lines) {
           const trimmed = line.trim();
