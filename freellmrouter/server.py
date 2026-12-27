@@ -184,19 +184,37 @@ DASHBOARD_HTML = """<!DOCTYPE html>
     <section id="view-clients" class="view">
       <div class="card">
         <div class="code-head">
-          <h3>Claude Code (<code>claude</code> CLI)</h3>
-          <button class="sec" onclick="copyText('export ANTHROPIC_BASE_URL=\"http://127.0.0.1:8080\"\nexport ANTHROPIC_AUTH_TOKEN=\"local\"\nclaude', this)">Copy</button>
+          <h3>Claude Code — Linux / macOS</h3>
+          <button type="button" class="sec" onclick="copyPre(this)">Copy</button>
         </div>
-        <pre>export ANTHROPIC_BASE_URL="http://127.0.0.1:8080"
+        <pre class="dynamic-origin">export ANTHROPIC_BASE_URL="http://127.0.0.1:8080"
 export ANTHROPIC_AUTH_TOKEN="local"
 claude</pre>
       </div>
       <div class="card">
         <div class="code-head">
-          <h3>Python OpenAI SDK</h3>
-          <button class="sec" onclick="copyText('from openai import OpenAI\nclient = OpenAI(base_url=\"http://127.0.0.1:8080/v1\", api_key=\"local\")\nres = client.chat.completions.create(model=\"auto\", messages=[{\"role\": \"user\", \"content\": \"Hello!\"}])\nprint(res.choices[0].message.content)', this)">Copy</button>
+          <h3>Claude Code — Windows (PowerShell)</h3>
+          <button type="button" class="sec" onclick="copyPre(this)">Copy</button>
         </div>
-        <pre>from openai import OpenAI
+        <pre class="dynamic-origin">$env:ANTHROPIC_BASE_URL="http://127.0.0.1:8080"
+$env:ANTHROPIC_AUTH_TOKEN="local"
+claude</pre>
+      </div>
+      <div class="card">
+        <div class="code-head">
+          <h3>Cursor / Continue / OpenAI-Compatible Apps</h3>
+          <button type="button" class="sec" onclick="copyPre(this)">Copy</button>
+        </div>
+        <pre class="dynamic-origin">Base URL: http://127.0.0.1:8080/v1
+API Key : local
+Model   : auto</pre>
+      </div>
+      <div class="card">
+        <div class="code-head">
+          <h3>Python OpenAI SDK</h3>
+          <button type="button" class="sec" onclick="copyPre(this)">Copy</button>
+        </div>
+        <pre class="dynamic-origin">from openai import OpenAI
 
 client = OpenAI(base_url="http://127.0.0.1:8080/v1", api_key="local")
 res = client.chat.completions.create(
@@ -213,12 +231,51 @@ print(res.choices[0].message.content)</pre>
 let cachedData = null;
 
 function copyText(txt, btn) {
-  navigator.clipboard.writeText(txt).then(() => {
+  const done = () => {
     const old = btn.textContent;
     btn.textContent = 'Copied!';
     setTimeout(() => btn.textContent = old, 1400);
-  }).catch(() => {});
+  };
+  if (navigator.clipboard && navigator.clipboard.writeText) {
+    navigator.clipboard.writeText(txt).then(done).catch(() => {
+      fallbackCopy(txt);
+      done();
+    });
+  } else {
+    fallbackCopy(txt);
+    done();
+  }
 }
+
+function fallbackCopy(txt) {
+  const ta = document.createElement('textarea');
+  ta.value = txt;
+  ta.style.position = 'fixed';
+  ta.style.opacity = '0';
+  document.body.appendChild(ta);
+  ta.select();
+  try { document.execCommand('copy'); } catch (e) {}
+  document.body.removeChild(ta);
+}
+
+function copyPre(btn) {
+  const pre = btn.closest('.card').querySelector('pre');
+  if (pre) copyText(pre.textContent, btn);
+}
+
+// Update displayed origin dynamically if running on a custom port
+(function syncOrigin() {
+  const origin = window.location.origin;
+  if (!origin || !origin.startsWith('http')) return;
+  const pill = document.getElementById('copy-url-btn');
+  if (pill) {
+    pill.textContent = origin + '/v1 (Click to Copy)';
+    pill.onclick = () => copyText(origin + '/v1', pill);
+  }
+  document.querySelectorAll('pre.dynamic-origin').forEach(pre => {
+    pre.textContent = pre.textContent.replaceAll('http://127.0.0.1:8080', origin);
+  });
+})();
 
 function toggleTheme() {
   const cur = document.documentElement.getAttribute('data-theme') || 'dark';
