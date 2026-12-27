@@ -100,12 +100,68 @@ refresh();
 """
 
 
+def _extract_text(content) -> str:
+    if isinstance(content, str):
+        return content
+    if isinstance(content, list):
+        parts = []
+        for item in content:
+            if isinstance(item, dict) and item.get("type") == "text":
+                parts.append(str(item.get("text", "")))
+            elif isinstance(item, str):
+                parts.append(item)
+        return "\n".join(parts)
+    return str(content or "")
+
+
+def anthropic_to_openai(req: dict) -> dict:
+    messages = []
+    if req.get("system"):
+        messages.append({"role": "system", "content": _extract_text(req["system"])})
+    for m in req.get("messages", []):
+        role = m.get("role", "user")
+        messages.append({"role": role, "content": _extract_text(m.get("content", ""))})
+
+    model = str(req.get("model") or "auto")
+    if model.startswith("claude-"):
+        model = "auto"
+
+    out = {"model": model, "messages": messages, "stream": False}
+    if "max_tokens" in req:
+        out["max_tokens"] = req["max_tokens"]
+    if "temperature" in req:
+        out["temperature"] = req["temperature"]
+    return out
+
+
+def openai_to_anthropic(resp: dict, requested_model: str) -> dict:
+    choices = resp.get("choices") or []
+    text = ""
+    if choices:
+        text = choices[0].get("message", {}).get("content", "") or ""
+    usage = resp.get("usage") or {}
+    return {
+        "id": resp.get("id", "msg_freellmrouter"),
+        "type": "message",
+        "role": "assistant",
+        "model": requested_model,
+        "content": [{"type": "text", "text": text}],
+        "stop_reason": "end_turn",
+        "stop_sequence": None,
+        "usage": {
+            "input_tokens": usage.get("prompt_tokens", 0),
+            "output_tokens": usage.get("completion_tokens", 0),
+        },
+        "x_router": resp.get("x_router", {}),
+    }
+
+
 def make_handler(router: SmartRouter):
     class RouterHandler(BaseHTTPRequestHandler):
         def _send_cors(self) -> None:
             self.send_header("Access-Control-Allow-Origin", "*")
             self.send_header("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
-            self.send_header("Access-Control-Allow-Headers", "Content-Type, Authorization")
+            self.send_header("Access-Control-Allow-Headers", "Content-Type, Authorization, x-api-key, anthropic-version")
 
         def _send_json(self, status: int, payload: dict) -> None:
             body = json.dumps(payload, indent=2).encode("utf-8")
@@ -137,9 +193,6 @@ def make_handler(router: SmartRouter):
                 self._send_json(404, {"error": {"message": "Not found"}})
 
         def do_POST(self) -> None:
-            if self.path != "/v1/chat/completions":
-                self._send_json(404, {"error": {"message": "Not found"}})
-                return
             length = int(self.headers.get("Content-Length", "0"))
             raw = self.rfile.read(length) if length > 0 else b"{}"
             try:
@@ -147,8 +200,19 @@ def make_handler(router: SmartRouter):
             except json.JSONDecodeError:
                 self._send_json(400, {"error": {"message": "Invalid JSON body"}})
                 return
-            status, resp_json = router.route_chat(req_json)
-            self._send_json(status, resp_json)
+
+            if self.path == "/v1/chat/completions":
+                status, resp_json = router.route_chat(req_json)
+                self._send_json(status, resp_json)
+            elif self.path == "/v1/messages":
+                oa_req = anthropic_to_openai(req_json)
+                status, resp_json = router.route_chat(oa_req)
+                if 200 <= status < 300:
+                    self._send_json(status, openai_to_anthropic(resp_json, str(req_json.get("model") or "auto")))
+                else:
+                    self._send_json(status, resp_json)
+            else:
+                self._send_json(404, {"error": {"message": "Not found"}})
 
         def log_message(self, format: str, *args) -> None:
             return

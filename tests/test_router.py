@@ -72,3 +72,25 @@ class TestFreeLLMRouter(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+    def test_anthropic_claude_code_translation(self):
+        from freellmrouter.server import anthropic_to_openai, openai_to_anthropic
+
+        req = {
+            "model": "claude-3-5-sonnet-20241022",
+            "system": [{"type": "text", "text": "Be concise."}],
+            "messages": [{"role": "user", "content": [{"type": "text", "text": "Hi Claude"}]}],
+            "max_tokens": 256,
+        }
+        oa = anthropic_to_openai(req)
+        self.assertEqual(oa["model"], "auto")
+        self.assertEqual(oa["messages"][0], {"role": "system", "content": "Be concise."})
+        self.assertEqual(oa["messages"][1], {"role": "user", "content": "Hi Claude"})
+
+        ant = openai_to_anthropic(
+            {"id": "123", "choices": [{"message": {"content": "Hello!"}}], "usage": {"prompt_tokens": 5, "completion_tokens": 2}},
+            "claude-3-5-sonnet-20241022",
+        )
+        self.assertEqual(ant["type"], "message")
+        self.assertEqual(ant["content"][0]["text"], "Hello!")

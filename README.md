@@ -36,3 +36,12 @@ curl http://127.0.0.1:8080/v1/chat/completions \
   -H "Content-Type: application/json" \
   -d '{"model":"auto","messages":[{"role":"user","content":"Hello!"}]}'
 ```
+
+## Use with Claude Code (`claude` CLI)
+FreeLLMRouter also supports the Anthropic `/v1/messages` endpoint, so you can point **Claude Code** directly at your free providers:
+
+```bash
+export ANTHROPIC_BASE_URL="http://127.0.0.1:8080"
+export ANTHROPIC_AUTH_TOKEN="local"
+claude
+```
