@@ -215,6 +215,8 @@ class SmartRouter:
             state = "unconfigured"
             if configured:
                 state = "healthy" if st.is_healthy(now) else "cooldown"
+            limit = p.monthly_token_limit if configured else 0
+            remaining = max(0, limit - st.total_tokens) if configured else 0
             providers_status.append(
                 {
                     "id": p.id,
@@ -225,14 +227,20 @@ class SmartRouter:
                     "successes": st.successes,
                     "failures": st.failures,
                     "total_tokens": st.total_tokens,
+                    "monthly_limit": limit,
+                    "remaining_tokens": remaining,
                     "avg_latency_ms": round(st.avg_latency_ms, 1),
                     "last_error": st.last_error,
                 }
             )
+        total_used = sum(s.total_tokens for s in self.stats.values())
+        total_budget = sum(ps["monthly_limit"] for ps in providers_status)
         return {
             "status": "ok",
             "total_requests": self.total_requests,
             "total_failovers": self.total_failovers,
-            "total_tokens": sum(s.total_tokens for s in self.stats.values()),
+            "total_tokens": total_used,
+            "total_budget": total_budget,
+            "total_remaining": max(0, total_budget - total_used),
             "providers": providers_status,
         }

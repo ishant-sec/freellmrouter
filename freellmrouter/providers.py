@@ -14,6 +14,7 @@ class ProviderConfig:
     requires_key: bool = True
     priority: int = 10
     fallback_models: tuple[str, ...] = ()
+    monthly_token_limit: int = 6_000_000
 
 
 PROVIDERS: Dict[str, ProviderConfig] = {

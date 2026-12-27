@@ -119,8 +119,21 @@ DASHBOARD_HTML = """<!DOCTYPE html>
       <div class="stats">
         <div class="card"><div class="stat-lbl">Ready Providers</div><div class="stat-val" id="m-active">0 / 14</div></div>
         <div class="card"><div class="stat-lbl">Chats Sent</div><div class="stat-val" id="m-req">0</div></div>
-        <div class="card"><div class="stat-lbl">Auto Switches</div><div class="stat-val" id="m-fail">0</div></div>
         <div class="card"><div class="stat-lbl">Tokens Used</div><div class="stat-val" id="m-tok">0</div></div>
+        <div class="card"><div class="stat-lbl">Token Balance</div><div class="stat-val" style="color:var(--ok)" id="m-bal">0</div></div>
+      </div>
+
+      <div class="card">
+        <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:8px">
+          <div>
+            <h3>Monthly Free Token Balance</h3>
+            <p style="font-size:0.84rem;color:var(--muted)">Remaining estimated free-tier tokens across your active providers</p>
+          </div>
+          <span style="font-family:monospace;font-size:0.84rem;color:var(--ok)" id="bal-label">0 / 0 left</span>
+        </div>
+        <div style="height:10px;background:var(--surf2);border-radius:999px;overflow:hidden;border:1px solid var(--border)">
+          <div id="bal-fill" style="height:100%;width:100%;background:linear-gradient(90deg,var(--ok),var(--cyan));transition:width 0.3s"></div>
+        </div>
       </div>
 
       <div class="card">
@@ -303,13 +316,19 @@ async function refresh() {
   const activeList = cachedData.providers.filter(p => p.state !== 'unconfigured');
   document.getElementById('m-active').textContent = activeList.length + ' / ' + cachedData.providers.length;
   document.getElementById('m-req').textContent = cachedData.total_requests;
-  document.getElementById('m-fail').textContent = cachedData.total_failovers;
-  document.getElementById('m-tok').textContent = (cachedData.total_tokens || 0).toLocaleString();
+  const used = cachedData.total_tokens || 0;
+  const budget = cachedData.total_budget || 0;
+  const rem = cachedData.total_remaining || 0;
+  document.getElementById('m-tok').textContent = used.toLocaleString();
+  document.getElementById('m-bal').textContent = rem.toLocaleString();
+  document.getElementById('bal-label').textContent = rem.toLocaleString() + ' / ' + budget.toLocaleString() + ' left';
+  const pct = budget > 0 ? Math.max(0, Math.min(100, (rem / budget) * 100)) : 0;
+  document.getElementById('bal-fill').style.width = pct + '%';
 
   const hasCloudKey = activeList.some(p => p.id !== 'ollama');
   if (hasCloudKey) {
     document.getElementById('guide-title').textContent = 'All Set! Your Free AI Gateway is Ready';
-    document.getElementById('guide-cta').textContent = 'Open Chat →';
+    document.getElementById('guide-cta').textContent = 'Open Playground →';
     document.getElementById('guide-cta').onclick = () => switchView('playground', document.querySelector('[data-view=playground]'));
   }
 
@@ -341,6 +360,7 @@ async function refresh() {
         <span class="pill pill-${p.state}">${stateLabel(p.state)}</span>
       </div>
       <div style="font-family:monospace;font-size:0.78rem;color:var(--muted)">${p.default_model}</div>
+      <div style="font-family:monospace;font-size:0.78rem;color:var(--ok)">${p.state !== 'unconfigured' ? 'Balance: ' + (p.remaining_tokens || 0).toLocaleString() + ' tokens' : 'Add key for ~6M tokens/mo'}</div>
       <div class="row" style="justify-content:space-between;margin-top:auto">
         <span style="font-size:0.78rem;color:var(--muted)">${p.successes} OK &bull; ${p.avg_latency_ms}ms</span>
         ${p.state !== 'unconfigured' && p.id !== 'ollama' ? `<button class="del" onclick="delKey('${p.id}')">Remove</button>` : ''}
