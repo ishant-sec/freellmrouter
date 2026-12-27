@@ -291,6 +291,10 @@ DASHBOARD_HTML = """<!DOCTYPE html>
       </div>
       <input type="text" id="agent-search" placeholder="Find agent..." oninput="renderAgents()" style="width:230px" />
     </div>
+    <div style="display:flex;align-items:center;gap:8px;font-size:0.9rem;font-weight:600">
+      <span>All agents</span>
+      <span class="badge-count" id="agents-count">23</span>
+    </div>
     <div class="agents-grid" id="agents-grid"></div>
   </section>
 
@@ -384,24 +388,69 @@ let currentOS = 'unix';
 let chatHistory = [];
 
 const AGENTS = [
-  { id:'claude', icon:'✳', name:'Claude Code', tag:'Terminal', desc:"Anthropic's terminal agent: plans, edits files, and runs commands in your repo.",
+  { id:'claude', icon:'✳', name:'Claude Code', tag:'Terminal', desc:"Anthropic's terminal agent: it plans, edits files, and runs commands in your repo.",
     unix: (u)=>`export ANTHROPIC_BASE_URL="${u.replace('/v1','')}"\nexport ANTHROPIC_AUTH_TOKEN="freellmrouter"\nclaude`,
     win:  (u)=>`$env:ANTHROPIC_BASE_URL="${u.replace('/v1','')}"\n$env:ANTHROPIC_AUTH_TOKEN="freellmrouter"\nclaude` },
-  { id:'cline', icon:'🤖', name:'Cline', tag:'Editor', desc:'VS Code extension for autonomous coding with OpenAI-compatible endpoints.',
-    unix: (u)=>`Base URL: ${u}\nAPI Key: freellmrouter\nModel: auto`,
-    win:  (u)=>`Base URL: ${u}\nAPI Key: freellmrouter\nModel: auto` },
-  { id:'opencode', icon:'▣', name:'OpenCode', tag:'Terminal', desc:'Provider-agnostic terminal agent with rich TUI.',
+  { id:'cline', icon:'🤖', name:'Cline', tag:'Editor', desc:'A VS Code extension that asks you to approve every edit and command.',
+    unix: (u)=>`Provider: OpenAI Compatible\nBase URL: ${u}\nAPI Key: freellmrouter\nModel: auto`,
+    win:  (u)=>`Provider: OpenAI Compatible\nBase URL: ${u}\nAPI Key: freellmrouter\nModel: auto` },
+  { id:'opencode', icon:'▣', name:'OpenCode', tag:'Terminal', desc:'A provider-agnostic terminal agent with a rich text interface.',
     unix: (u)=>`export OPENAI_BASE_URL="${u}"\nexport OPENAI_API_KEY="freellmrouter"\nopencode`,
     win:  (u)=>`$env:OPENAI_BASE_URL="${u}"\n$env:OPENAI_API_KEY="freellmrouter"\nopencode` },
-  { id:'codex', icon:'◎', name:'Codex CLI', tag:'Terminal', desc:"OpenAI's terminal coding agent pointing to your local FreeLLMRouter.",
+  { id:'codex', icon:'◎', name:'Codex CLI', tag:'Terminal', desc:"OpenAI's terminal agent, which runs your task in a local sandbox first.",
     unix: (u)=>`export OPENAI_BASE_URL="${u}"\nexport OPENAI_API_KEY="freellmrouter"\ncodex`,
     win:  (u)=>`$env:OPENAI_BASE_URL="${u}"\n$env:OPENAI_API_KEY="freellmrouter"\ncodex` },
-  { id:'continue', icon:'◈', name:'Continue', tag:'Editor', desc:'VS Code and JetBrains extension for inline autocomplete and chat.',
+  { id:'continue', icon:'◈', name:'Continue', tag:'Editor', desc:'A VS Code and JetBrains extension for inline autocomplete and chat while you type.',
     unix: (u)=>`{\n  "models": [{\n    "title": "FreeLLMRouter Auto",\n    "provider": "openai",\n    "model": "auto",\n    "apiBase": "${u}",\n    "apiKey": "freellmrouter"\n  }]\n}`,
     win:  (u)=>`{\n  "models": [{\n    "title": "FreeLLMRouter Auto",\n    "provider": "openai",\n    "model": "auto",\n    "apiBase": "${u}",\n    "apiKey": "freellmrouter"\n  }]\n}` },
-  { id:'aider', icon:'⚡', name:'Aider', tag:'Terminal', desc:'Command-line pair programmer that commits edits directly to git.',
+  { id:'aider', icon:'⚡', name:'Aider', tag:'Terminal', desc:'A command-line pair programmer that turns each change into its own git commit.',
     unix: (u)=>`export OPENAI_API_BASE="${u}"\nexport OPENAI_API_KEY="freellmrouter"\naider --model openai/auto`,
     win:  (u)=>`$env:OPENAI_API_BASE="${u}"\n$env:OPENAI_API_KEY="freellmrouter"\naider --model openai/auto` },
+  { id:'goose', icon:'🕊', name:'Goose', tag:'CLI / Desktop', desc:"Block's extensible AI agent for terminal and desktop workflows.",
+    unix: (u)=>`export OPENAI_HOST="${u.replace('/v1','')}"\nexport OPENAI_API_KEY="freellmrouter"\ngoose session`,
+    win:  (u)=>`$env:OPENAI_HOST="${u.replace('/v1','')}"\n$env:OPENAI_API_KEY="freellmrouter"\ngoose session` },
+  { id:'qwen', icon:'🌀', name:'Qwen Code', tag:'Terminal', desc:"Alibaba's terminal coding agent with OpenAI-compatible API routing.",
+    unix: (u)=>`export OPENAI_BASE_URL="${u}"\nexport OPENAI_API_KEY="freellmrouter"\nqwen`,
+    win:  (u)=>`$env:OPENAI_BASE_URL="${u}"\n$env:OPENAI_API_KEY="freellmrouter"\nqwen` },
+  { id:'roo', icon:'🦘', name:'Roo Code', tag:'Editor', desc:'Autonomous VS Code coding agent with custom modes and multi-file edits.',
+    unix: (u)=>`API Provider: OpenAI Compatible\nBase URL: ${u}\nAPI Key: freellmrouter\nModel: auto`,
+    win:  (u)=>`API Provider: OpenAI Compatible\nBase URL: ${u}\nAPI Key: freellmrouter\nModel: auto` },
+  { id:'kilocode', icon:'◇', name:'Kilo Code', tag:'Editor', desc:'Open-source VS Code AI agent combining orchestrator, architect, and coder modes.',
+    unix: (u)=>`API Provider: OpenAI Compatible\nBase URL: ${u}\nAPI Key: freellmrouter\nModel: auto`,
+    win:  (u)=>`API Provider: OpenAI Compatible\nBase URL: ${u}\nAPI Key: freellmrouter\nModel: auto` },
+  { id:'cursor', icon:'▸', name:'Cursor', tag:'IDE', desc:'AI-first code editor. Override OpenAI Base URL in Settings -> Models.',
+    unix: (u)=>`Settings -> Models -> Override OpenAI Base URL:\nBase URL: ${u}\nAPI Key: freellmrouter\nModel: auto`,
+    win:  (u)=>`Settings -> Models -> Override OpenAI Base URL:\nBase URL: ${u}\nAPI Key: freellmrouter\nModel: auto` },
+  { id:'windsurf', icon:'〰', name:'Windsurf', tag:'IDE', desc:'Codeium AI IDE with Cascade agentic flows.',
+    unix: (u)=>`export OPENAI_BASE_URL="${u}"\nexport OPENAI_API_KEY="freellmrouter"`,
+    win:  (u)=>`$env:OPENAI_BASE_URL="${u}"\n$env:OPENAI_API_KEY="freellmrouter"` },
+  { id:'zed', icon:'Z', name:'Zed AI', tag:'Editor', desc:'High-performance multiplayer editor with built-in AI assistant panel.',
+    unix: (u)=>`// ~/.config/zed/settings.json\n"language_models": {\n  "openai": {\n    "api_url": "${u}",\n    "available_models": [{"name": "auto", "max_tokens": 32768}]\n  }\n}`,
+    win:  (u)=>`// %APPDATA%\\Zed\\settings.json\n"language_models": {\n  "openai": {\n    "api_url": "${u}",\n    "available_models": [{"name": "auto", "max_tokens": 32768}]\n  }\n}` },
+  { id:'void', icon:'◯', name:'Void Editor', tag:'IDE', desc:'Open-source Cursor alternative with local & custom OpenAI endpoints.',
+    unix: (u)=>`Provider: OpenAI-Compatible\nEndpoint: ${u}\nAPI Key: freellmrouter\nModel: auto`,
+    win:  (u)=>`Provider: OpenAI-Compatible\nEndpoint: ${u}\nAPI Key: freellmrouter\nModel: auto` },
+  { id:'trae', icon:'◆', name:'Trae', tag:'IDE', desc:'Adaptive AI IDE supporting custom OpenAI-compatible model providers.',
+    unix: (u)=>`Add Custom Model -> OpenAI Compatible:\nBase URL: ${u}\nAPI Key: freellmrouter\nModel: auto`,
+    win:  (u)=>`Add Custom Model -> OpenAI Compatible:\nBase URL: ${u}\nAPI Key: freellmrouter\nModel: auto` },
+  { id:'geminicli', icon:'✦', name:'Gemini CLI', tag:'Terminal', desc:'Terminal AI coding assistant configured via custom gateway env.',
+    unix: (u)=>`export OPENAI_BASE_URL="${u}"\nexport OPENAI_API_KEY="freellmrouter"\ngemini`,
+    win:  (u)=>`$env:OPENAI_BASE_URL="${u}"\n$env:OPENAI_API_KEY="freellmrouter"\ngemini` },
+  { id:'plandex', icon:'▤', name:'Plandex', tag:'Terminal', desc:'Terminal-based AI coding engine for large multi-file tasks and diffs.',
+    unix: (u)=>`export OPENAI_API_BASE="${u}"\nexport OPENAI_API_KEY="freellmrouter"\nplandex tell`,
+    win:  (u)=>`$env:OPENAI_API_BASE="${u}"\n$env:OPENAI_API_KEY="freellmrouter"\nplandex tell` },
+  { id:'openhands', icon:'👐', name:'OpenHands', tag:'Agent', desc:'Autonomous software engineering agent in a sandboxed workspace.',
+    unix: (u)=>`export LLM_BASE_URL="${u}"\nexport LLM_API_KEY="freellmrouter"\nexport LLM_MODEL="openai/auto"`,
+    win:  (u)=>`$env:LLM_BASE_URL="${u}"\n$env:LLM_API_KEY="freellmrouter"\n$env:LLM_MODEL="openai/auto"` },
+  { id:'sweagent', icon:'🛠', name:'SWE-agent', tag:'Agent', desc:'Automated GitHub issue solver and repo-level coding agent.',
+    unix: (u)=>`export OPENAI_API_BASE="${u}"\nexport OPENAI_API_KEY="freellmrouter"\nsweagent run --agent.model.name=openai/auto`,
+    win:  (u)=>`$env:OPENAI_API_BASE="${u}"\n$env:OPENAI_API_KEY="freellmrouter"\nsweagent run --agent.model.name=openai/auto` },
+  { id:'boltdiy', icon:'⚡', name:'Bolt.diy', tag:'Web / App', desc:'Full-stack web app generator running in your browser.',
+    unix: (u)=>`OPENAI_LIKE_API_BASE_URL=${u}\nOPENAI_LIKE_API_KEY=freellmrouter`,
+    win:  (u)=>`$env:OPENAI_LIKE_API_BASE_URL="${u}"\n$env:OPENAI_LIKE_API_KEY="freellmrouter"` },
+  { id:'langchain', icon:'🦜', name:'LangChain', tag:'SDK', desc:'Build Python/JS chains and agents routed through FreeLLMRouter.',
+    unix: (u)=>`from langchain_openai import ChatOpenAI\nllm = ChatOpenAI(base_url="${u}", api_key="freellmrouter", model="auto")\nprint(llm.invoke("Hello!").content)`,
+    win:  (u)=>`from langchain_openai import ChatOpenAI\nllm = ChatOpenAI(base_url="${u}", api_key="freellmrouter", model="auto")\nprint(llm.invoke("Hello!").content)` },
   { id:'python', icon:'🐍', name:'Python OpenAI SDK', tag:'SDK', desc:'Drop-in replacement for any Python script using openai.OpenAI.',
     unix: (u)=>`from openai import OpenAI\nclient = OpenAI(base_url="${u}", api_key="freellmrouter")\nresp = client.chat.completions.create(\n    model="auto",\n    messages=[{"role": "user", "content": "Hello!"}]\n)\nprint(resp.choices[0].message.content)`,
     win:  (u)=>`from openai import OpenAI\nclient = OpenAI(base_url="${u}", api_key="freellmrouter")\nresp = client.chat.completions.create(\n    model="auto",\n    messages=[{"role": "user", "content": "Hello!"}]\n)\nprint(resp.choices[0].message.content)` },
@@ -631,7 +680,9 @@ async function removeKey(pid) {
 
 function renderAgents() {
   const q = (document.getElementById('agent-search').value || '').toLowerCase();
-  const list = AGENTS.filter(a => a.name.toLowerCase().includes(q) || a.desc.toLowerCase().includes(q));
+  const list = AGENTS.filter(a => a.name.toLowerCase().includes(q) || a.desc.toLowerCase().includes(q) || a.tag.toLowerCase().includes(q));
+  const cnt = document.getElementById('agents-count');
+  if (cnt) cnt.textContent = list.length;
   document.getElementById('agents-grid').innerHTML = list.map(a => `
     <div class="agent-card">
       <div class="agent-top">
