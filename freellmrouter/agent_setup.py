@@ -306,7 +306,7 @@ def apply_agent_config(
         "agent_id": aid,
         "config_path": str(path),
         "backup_path": backup_path,
-        "cli_cmd": f"python -m freellmrouter connect {aid} --apply --url {root_url}",
+        "cli_cmd": f"python -m freellmrouter setup-{aid} --url {root_url}",
         "docs_url": AGENT_DOCS.get(aid, "https://github.com/parjapatuishant-lgtm/freellmrouter"),
         "message": "Configuration saved",
     }
@@ -395,6 +395,6 @@ def get_agent_setup_info(agent_id: str, gateway_url: str = "http://127.0.0.1:808
         "cli_installed": bool(shutil.which(cli_bin)) if cli_bin else True,
         "install_cmd": cli_meta.get("install_cmd", ""),
         "can_auto_install": bool(cli_meta.get("args")),
-        "cli_cmd": f"python -m freellmrouter connect {aid} --apply --url {root_url}",
+        "cli_cmd": f"python -m freellmrouter setup-{aid} --url {root_url}",
         "docs_url": AGENT_DOCS.get(aid, "https://github.com/parjapatuishant-lgtm/freellmrouter"),
     }

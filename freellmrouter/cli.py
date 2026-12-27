@@ -111,8 +111,12 @@ AGENT_GUIDES = {
 
 
 def main(argv: Optional[List[str]] = None) -> int:
+    raw_args = list(sys.argv[1:] if argv is None else argv)
+    if raw_args and raw_args[0].lower().startswith("setup-"):
+        aid = raw_args[0][6:].lower()
+        raw_args = ["connect", aid, "--apply", *raw_args[1:]]
     parser = build_parser()
-    args = parser.parse_args(argv)
+    args = parser.parse_args(raw_args)
     vault = KeyVault()
 
     if args.command == "serve":
