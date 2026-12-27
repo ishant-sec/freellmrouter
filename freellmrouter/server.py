@@ -331,19 +331,34 @@ DASHBOARD_HTML = """<!DOCTYPE html>
     <div class="page-head">
       <div>
         <h1 class="page-title">Coding agents</h1>
-        <p class="page-sub">Connect and test all 23 coding tools against your FreeLLMRouter gateway.</p>
+        <p class="page-sub">Connect your coding tools to your FreeLLMRouter gateway.</p>
       </div>
       <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+        <span style="display:inline-flex;align-items:center;gap:6px;padding:6px 12px;border:1px solid var(--border);border-radius:999px;font-size:0.8rem;font-weight:500;background:var(--surface)"><span style="width:8px;height:8px;border-radius:50%;background:#16a34a;display:inline-block"></span>Local gateway</span>
         <button class="btn-primary" id="test-all-agents-btn" onclick="testAllAgents()">▶ Test All 23 Agents</button>
-        <input type="text" id="agent-search" placeholder="Find agent..." oninput="renderAgents()" style="width:210px" />
+      </div>
+    </div>
+    <div style="display:flex;align-items:center;gap:14px;flex-wrap:wrap;padding:12px 16px;border:1px solid var(--border);border-radius:12px;background:var(--surface);font-size:0.84rem">
+      <div style="display:flex;align-items:center;gap:8px">
+        <strong style="color:var(--text)">Endpoint</strong>
+        <code id="gw-endpoint-val" style="font-family:ui-monospace,monospace;color:#334155">http://127.0.0.1:8080</code>
+      </div>
+      <div style="display:flex;align-items:center;gap:8px;flex:1;min-width:220px">
+        <strong style="color:var(--text)">API key</strong>
+        <code id="gw-apikey-val" style="font-family:ui-monospace,monospace;color:#334155;word-break:break-all">••••••••••••</code>
+      </div>
+      <div style="display:flex;align-items:center;gap:8px;margin-left:auto">
+        <button class="btn-sec" id="gw-key-toggle-btn" onclick="toggleGatewayKeyVis()" style="padding:5px 12px;font-size:0.8rem">Show API key</button>
+        <button class="btn-sec" onclick="copyGatewayKey(this)" title="Copy API key" style="padding:5px 10px;font-size:0.8rem">📋</button>
       </div>
     </div>
     <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;font-size:0.9rem;font-weight:600">
       <div style="display:flex;align-items:center;gap:8px">
         <span>All agents</span>
         <span class="badge-count" id="agents-count">23</span>
+        <span class="mono-muted" id="agents-verified" style="font-weight:500"></span>
       </div>
-      <span class="mono-muted" id="agents-verified"></span>
+      <input type="text" id="agent-search" placeholder="Find an agent..." oninput="renderAgents()" style="width:220px" />
     </div>
     <div class="agents-grid" id="agents-grid"></div>
   </section>
@@ -958,8 +973,38 @@ async function removeKey(pid) {
 const agentResults = {};
 let agentStatusMap = {};
 const agentOpenDetails = {};
+let gwKeyValue = 'freellmrouter';
+let gwKeyVisible = false;
+
+function renderGatewayBar() {
+  const epEl = document.getElementById('gw-endpoint-val');
+  const keyEl = document.getElementById('gw-apikey-val');
+  const btnEl = document.getElementById('gw-key-toggle-btn');
+  if (epEl) epEl.textContent = location.origin;
+  if (keyEl) keyEl.textContent = gwKeyVisible ? gwKeyValue : '••••••••••••••••••••••••';
+  if (btnEl) btnEl.textContent = gwKeyVisible ? 'Hide API key' : 'Show API key';
+}
+
+function toggleGatewayKeyVis() {
+  gwKeyVisible = !gwKeyVisible;
+  renderGatewayBar();
+}
+
+function copyGatewayKey(btn) {
+  copyText(gwKeyValue, btn);
+}
+
+async function loadGatewayBar() {
+  try {
+    const res = await fetch('/api/gateway-key');
+    const data = await res.json();
+    gwKeyValue = (data.enabled && data.key) ? data.key : 'freellmrouter';
+  } catch (e) {}
+  renderGatewayBar();
+}
 
 async function loadAgentStatus() {
+  loadGatewayBar();
   try {
     const res = await fetch('/api/agents/status');
     const data = await res.json();
